@@ -1,5 +1,5 @@
-// Imposta qui la vostra data di fidanzamento (es. "1402" o "14022024")
-const ENGAGEMENT_PIN = '020925';
+// Sostituisci con lo SHA-256 generato sul Mac del vostro PIN (es. printf "1402" | shasum -a 256)
+const ENGAGEMENT_PIN_HASH = 'ae01d2bd4413b8769f0aed2f0ef91453308bed46568c3820f83aaa4be8f1488f';
 
 let currentCalYear = new Date().getFullYear();
 let currentCalMonth = new Date().getMonth();
@@ -46,6 +46,14 @@ function compressImage(file, maxSide = 1200, quality = 0.8) {
   });
 }
 
+async function sha256Hex(text) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(text);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function requestIphoneNotifications() {
   if (!('Notification' in window)) {
     showCycleFeedback('Questo browser non supporta le notifiche. Su iPhone aggiungila alla Schermata Home.');
@@ -86,11 +94,12 @@ function setupLockScreen() {
 
   if (!pinForm || !pinInput || !lockScreen || !appShell) return;
 
-  pinForm.addEventListener('submit', (e) => {
+  pinForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const entered = pinInput.value.trim();
+    const enteredHash = await sha256Hex(entered);
 
-    if (entered === ENGAGEMENT_PIN) {
+    if (enteredHash === ENGAGEMENT_PIN_HASH) {
       pinError.textContent = '';
       lockScreen.classList.add('hidden');
       appShell.classList.remove('hidden');
@@ -201,11 +210,22 @@ async function renderMemoriesSection() {
     card.innerHTML = `
       ${imgHtml}
       <div class="memory-body">
-        <div class="memory-title">${m.title}</div>
-        <div class="memory-date">${formatItalianDate(m.date)}</div>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <div class="memory-title">${m.title}</div>
+            <div class="memory-date">${formatItalianDate(m.date)}</div>
+          </div>
+          <button type="button" class="delete-btn" data-id="${m.id}">Elimina</button>
+        </div>
         <p class="letter-text">${m.caption || ''}</p>
       </div>
     `;
+
+    card.querySelector('.delete-btn').addEventListener('click', async () => {
+      await deleteItem('memories', m.id);
+      await renderMemoriesSection();
+    });
+
     grid.appendChild(card);
   }
 }
