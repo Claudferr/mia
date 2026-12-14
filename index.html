@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Noi" />
+  <meta name="theme-color" content="#d6336c" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="css/style.css" />
+  <title>Nostro Spazio</title>
+</head>
+<body>
+  <!-- SCHERMATA INIZIALE + BLOCCO PIN -->
+  <div id="lockScreen" class="lock-screen">
+    <div class="lock-card">
+      <div class="lock-photo-wrap">
+        <img
+          id="lockPhoto"
+          src="assets/copertina.jpg"
+          alt="Noi due"
+          onerror="this.style.display='none'; document.getElementById('lockFallback').style.display='flex';"
+        />
+        <div id="lockFallback" class="lock-fallback">❤️</div>
+      </div>
+
+      <p class="label">Il nostro angolo privato</p>
+      <h1 class="lock-title">Ciao amore</h1>
+      <p class="muted lock-sub">Inserisci la nostra data di fidanzamento per entrare</p>
+
+      <form id="pinForm" class="stack-form">
+        <input
+          type="password"
+          id="pinInput"
+          inputmode="numeric"
+          pattern="[0-9]*"
+          placeholder="Es. GGMM o GGMMAAAA"
+          autocomplete="off"
+          required
+        />
+        <button type="submit" class="btn btn-primary">Entra</button>
+      </form>
+      <p id="pinError" class="pin-error"></p>
+    </div>
+  </div>
+
+  <!-- APP PRINCIPALE -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="app-header">
+      <h1 id="headerTitle">Anello</h1>
+    </header>
+
+    <main class="app-main">
+      <!-- TAB 1: ANELLO (21 SI / 7 NO) -->
+      <section id="view-cycle" class="tab-view active">
+        <div class="card hero-card">
+          <div id="currentPhaseBadge" class="phase-badge">Nessun anello registrato</div>
+          <p class="label">Prossima azione</p>
+          <div id="nextPeriodDate" class="big-date">—</div>
+          <p id="cycleSummary" class="muted">Registra il giorno in cui hai messo l'anello (Giorno 1).</p>
+          <div class="actions-row">
+            <button type="button" id="btnStartPeriod" class="btn btn-primary">Messo oggi (Giorno 1)</button>
+            <button type="button" id="btnEndPeriod" class="btn btn-secondary">Tolto oggi (Pausa 7 gg)</button>
+          </div>
+          <div class="actions-row" style="margin-top: 8px;">
+            <button type="button" id="btnEnableNotifs" class="btn btn-small">Attiva notifiche iPhone</button>
+          </div>
+        </div>
+
+        <div class="phases-grid">
+          <div class="card phase-box">
+            <span class="phase-tag pre">Rimozione (21 gg)</span>
+            <strong id="preCycleWindow">—</strong>
+            <small class="muted">Avviso 2 gg prima + giorno 21</small>
+          </div>
+          <div class="card phase-box">
+            <span class="phase-tag ov">Pausa 7 gg → Nuovo</span>
+            <strong id="ovulationDate">—</strong>
+            <small id="fertileWindow" class="muted">Rimettere dopo 7 giorni</small>
+          </div>
+        </div>
+
+        <div class="card calendar-card">
+          <div class="calendar-header">
+            <button type="button" id="prevMonthBtn" class="btn btn-icon" aria-label="Mese precedente">‹</button>
+            <h2 id="calendarMonthTitle" class="calendar-title">Mese Anno</h2>
+            <button type="button" id="nextMonthBtn" class="btn btn-icon" aria-label="Mese successivo">›</button>
+          </div>
+
+          <div class="calendar-weekdays">
+            <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
+          </div>
+          <div id="calendarGrid" class="calendar-grid"></div>
+
+          <div class="calendar-legend">
+            <span class="legend-item"><i class="dot dot-period"></i>Con anello (21 gg)</span>
+            <span class="legend-item"><i class="dot dot-pre"></i>Avviso / Rimozione</span>
+            <span class="legend-item"><i class="dot dot-fertile"></i>Pausa 7 gg (ciclo)</span>
+            <span class="legend-item"><i class="dot dot-ov"></i>Rimettere anello</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Storico cicli anello</h2>
+          <form id="manualCycleForm" class="inline-form">
+            <input type="date" id="manualStartDate" required />
+            <button type="submit" class="btn btn-small">Aggiungi inserimento</button>
+          </form>
+          <ul id="cycleHistoryList" class="list"></ul>
+        </div>
+      </section>
+
+      <!-- TAB 2: RICORDI -->
+      <section id="view-memories" class="tab-view">
+        <div class="card">
+          <h2>Nuovo ricordo</h2>
+          <form id="memoryForm" class="stack-form">
+            <input type="text" id="memoryTitle" placeholder="Titolo (es. Primo weekend insieme)" required />
+            <input type="date" id="memoryDate" required />
+            <textarea id="memoryCaption" rows="2" placeholder="Scrivi una dedica o un dettaglio..."></textarea>
+            <input type="file" id="memoryPhoto" accept="image/*" />
+            <button type="submit" class="btn btn-primary">Salva in locale</button>
+          </form>
+        </div>
+
+        <div id="memoriesList" class="memories-grid"></div>
+      </section>
+
+      <!-- TAB 3: NOI -->
+      <section id="view-us" class="tab-view">
+        <div class="card hero-card">
+          <p class="label">Bari ↔ Benevento</p>
+          <div id="countdownDays" class="big-date">Imposta data</div>
+          <p id="countdownSub" class="muted">Scegli il giorno in cui vi rivedete</p>
+          <form id="meetDateForm" class="inline-form">
+            <input type="date" id="nextMeetInput" required />
+            <button type="submit" class="btn btn-small">Salva</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Dedica per te</h2>
+          <p id="loveLetter" class="letter-text">
+            Questa app vive sul tuo telefono, in locale, senza passare da nessuno. È il nostro angolo privato per tenere traccia di tutto ciò che conta.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tab-bar">
+      <button class="tab-btn active" data-target="view-cycle">Anello</button>
+      <button class="tab-btn" data-target="view-memories">Ricordi</button>
+      <button class="tab-btn" data-target="view-us">Noi</button>
+    </nav>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/cycle.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
