@@ -1,7 +1,3 @@
-const RING_WEAR_DAYS = 21;
-const RING_BREAK_DAYS = 7;
-const REMINDER_BEFORE_DAYS = 2;
-
 function todayISO() {
   const now = new Date();
   const y = now.getFullYear();
@@ -10,147 +6,189 @@ function todayISO() {
   return `${y}-${m}-${d}`;
 }
 
-function formatItalianDate(isoStr) {
-  if (!isoStr) return '—';
-  const [y, m, d] = isoStr.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('it-IT', {
-    day: 'numeric',
-    month: 'long',
+function nowTimeHHMM() {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function parseISODate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function toISODate(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysISO(iso, days) {
+  const dt = parseISODate(iso);
+  dt.setDate(dt.getDate() + days);
+  return toISODate(dt);
+}
+
+function daysBetween(startIso, endIso) {
+  const a = parseISODate(startIso);
+  const b = parseISODate(endIso);
+  const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((utcB - utcA) / 86400000);
+}
+
+function formatItalianDate(iso) {
+  if (!iso) return '';
+  return parseISODate(iso).toLocaleDateString('it-IT', {
+    day: '2-digit',
+    month: 'short',
     year: 'numeric'
   });
 }
 
-function formatShortDate(isoStr) {
-  if (!isoStr) return '—';
-  const [y, m, d] = isoStr.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('it-IT', {
-    day: 'numeric',
-    month: 'short'
-  });
-}
-
-function daysBetween(startISO, endISO) {
-  const a = new Date(startISO + 'T00:00:00');
-  const b = new Date(endISO + 'T00:00:00');
-  return Math.round((b - a) / (1000 * 60 * 60 * 24));
-}
-
-function addDays(isoStr, days) {
-  const d = new Date(isoStr + 'T00:00:00');
-  d.setDate(d.getDate() + days);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function paintRange(markers, startISO, endISO, type) {
-  let curr = startISO;
-  while (curr <= endISO) {
-    markers[curr] = type;
-    curr = addDays(curr, 1);
-  }
-}
-
 function calculateCyclePrediction(cycles) {
-  const dayMarkers = {};
+  const today = todayISO();
 
-  if (!Array.isArray(cycles) || !cycles.length) {
+  if (!cycles || cycles.length === 0) {
     return {
-      nextDate: null,
+      currentBadge: 'Nessun ciclo registrato',
       nextActionLabel: '—',
-      currentBadge: 'Nessun anello registrato',
+      summary: 'Tocca "Messo oggi (Giorno 1)" oppure inserisci la data di inizio per avviare il calendario su 1 anno.',
+      alertMessage: '',
+      audioTrigger: null,
       preCycleText: '—',
       ovulationText: '—',
-      fertileText: 'Rimettere dopo 7 giorni di pausa',
-      summary: 'Registra il giorno in cui hai messo l’anello (Giorno 1).',
-      alertMessage: null,
-      dayMarkers
+      fertileText: '—',
+      dayMarkers: {}
     };
   }
 
-  const sorted = [...cycles].sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const lastCycle = sorted[sorted.length - 1];
-  const startDate = lastCycle.startDate;
+  const sortedAsc = [...cycles].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const lastCycle = sortedAsc[sortedAsc.length - 1];
 
-  const wearEndDate = addDays(startDate, RING_WEAR_DAYS - 1);
-  const removeDate = addDays(startDate, RING_WEAR_DAYS);
-  const breakEndDate = addDays(removeDate, RING_BREAK_DAYS - 1);
-  const reinsertDate = addDays(removeDate, RING_BREAK_DAYS);
-  const preAlertDate = addDays(removeDate, -REMINDER_BEFORE_DAYS);
+  // Costruisce la mappa colori su 365 giorni a partire dal primo ciclo registrato
+  const dayMarkers = {};
+  const horizonStart = sortedAsc[0].startDate;
+  const horizonDays = 365;
 
-  let anchor = startDate;
-  for (let i = 0; i < 3; i++) {
-    const wEnd = addDays(anchor, RING_WEAR_DAYS - 1);
-    const rDate = addDays(anchor, RING_WEAR_DAYS);
-    const bEnd = addDays(rDate, RING_BREAK_DAYS - 1);
-    const nextIns = addDays(rDate, RING_BREAK_DAYS);
-    const alertD = addDays(rDate, -REMINDER_BEFORE_DAYS);
+  function paintCycleBlock(startDate, endDateOrNull) {
+    const removalDate = endDateOrNull || addDaysISO(startDate, 21);
+    const pauseEndDate = addDaysISO(removalDate, 7);
 
-    paintRange(dayMarkers, anchor, wEnd, 'period');
-    dayMarkers[alertD] = 'pre';
-    dayMarkers[rDate] = 'pre';
-    paintRange(dayMarkers, rDate, bEnd, 'fertile');
-    dayMarkers[nextIns] = 'ovulation';
+    // Giorni 1-21 con anello: pre-avviso ultimi 2 giorni (giorni 20-21), resto periodo attivo
+    const activeDays = Math.max(1, daysBetween(startDate, removalDate));
+    for (let i = 0; i < activeDays; i++) {
+      const d = addDaysISO(startDate, i);
+      if (daysBetween(horizonStart, d) >= 0 && daysBetween(horizonStart, d) < horizonDays) {
+        const isLastTwoDays = i >= activeDays - 2;
+        dayMarkers[d] = isLastTwoDays ? 'pre' : 'period';
+      }
+    }
 
-    anchor = nextIns;
+    // Giorni 1-7 di pausa senza anello: finestra fertile / ovulazione senza colorare il giorno del reinserimento
+    for (let p = 0; p < 7; p++) {
+      const pauseDay = addDaysISO(removalDate, p);
+      if (daysBetween(horizonStart, pauseDay) >= 0 && daysBetween(horizonStart, pauseDay) < horizonDays) {
+        if (p === 3 || p === 4) {
+          dayMarkers[pauseDay] = 'ovulation';
+        } else {
+          dayMarkers[pauseDay] = 'fertile';
+        }
+      }
+    }
+
+    return pauseEndDate;
   }
 
-  const today = todayISO();
-  const dayNumber = daysBetween(startDate, today) + 1;
+  // Dipinge cicli storici registrati
+  let cursorNextStart = null;
+  for (const c of sortedAsc) {
+    cursorNextStart = paintCycleBlock(c.startDate, c.endDate || null);
+  }
 
-  let currentBadge = 'Con anello';
-  let nextActionDate = removeDate;
-  let nextActionLabel = `Togliere il ${formatShortDate(removeDate)}`;
-  let alertMessage = null;
+  // Proietta cicli futuri 21+7 fino a coprire 1 anno (365 giorni)
+  let nextCycleStart = cursorNextStart;
+  while (nextCycleStart && daysBetween(horizonStart, nextCycleStart) < horizonDays) {
+    nextCycleStart = paintCycleBlock(nextCycleStart, null);
+  }
 
-  if (today < startDate) {
-    currentBadge = 'Inizio programmato';
-    nextActionDate = startDate;
-    nextActionLabel = formatItalianDate(startDate);
-  } else if (today >= startDate && today < preAlertDate) {
-    currentBadge = `Giorno ${dayNumber} di 21 (con anello)`;
-    nextActionDate = removeDate;
-    nextActionLabel = `Togliere il ${formatShortDate(removeDate)}`;
-  } else if (today >= preAlertDate && today < removeDate) {
-    const daysLeft = daysBetween(today, removeDate);
-    currentBadge = `Quasi 21 giorni (giorno ${dayNumber}/21)`;
-    nextActionDate = removeDate;
-    nextActionLabel = `Tra ${daysLeft} gg (${formatShortDate(removeDate)})`;
-    alertMessage = `Promemoria anello: mancano ${daysLeft} giorni alla rimozione (21 giorni).`;
-  } else if (today === removeDate) {
-    currentBadge = 'Oggi togliere l’anello (21 gg completati)';
-    nextActionDate = removeDate;
-    nextActionLabel = 'Oggi (21° giorno)';
-    alertMessage = 'Oggi hai completato i 21 giorni: togli l’anello e inizia la pausa di 7 giorni.';
-  } else if (today > removeDate && today < reinsertDate) {
-    const breakDay = daysBetween(removeDate, today) + 1;
-    const daysToReinsert = daysBetween(today, reinsertDate);
-    currentBadge = `Pausa senza anello (${breakDay}/7 gg · ciclo)`;
-    nextActionDate = reinsertDate;
-    nextActionLabel = `Rimettere il ${formatShortDate(reinsertDate)}`;
-    alertMessage = `Pausa anello: giorno ${breakDay} su 7. Ricordati di rimetterlo tra ${daysToReinsert} giorni (${formatItalianDate(reinsertDate)}).`;
-  } else if (today === reinsertDate) {
-    currentBadge = 'Oggi rimettere l’anello (7 gg finiti)';
-    nextActionDate = reinsertDate;
-    nextActionLabel = 'Oggi (7 giorni di pausa finiti)';
-    alertMessage = 'I 7 giorni senza anello sono finiti: oggi devi rimettere il nuovo anello!';
+  let currentBadge = '';
+  let nextActionLabel = '';
+  let summary = '';
+  let alertMessage = '';
+  let audioTrigger = null;
+  let preCycleText = '—';
+  let ovulationText = '—';
+  let fertileText = '—';
+
+  if (!lastCycle.endDate) {
+    // Anello attualmente inserito (schema 21 giorni)
+    const elapsed = daysBetween(lastCycle.startDate, today);
+    const ringDay = Math.min(Math.max(elapsed + 1, 1), 21);
+    const removalDate = addDaysISO(lastCycle.startDate, 21);
+    const daysToRemoval = daysBetween(today, removalDate);
+    const preAlertDate = addDaysISO(removalDate, -2);
+    const pauseEndDate = addDaysISO(removalDate, 7);
+
+    currentBadge = `Anello: Giorno ${ringDay} di 21`;
+    nextActionLabel = `${formatItalianDate(removalDate)} (tolto)`;
+    preCycleText = `${formatItalianDate(preAlertDate)} – ${formatItalianDate(addDaysISO(removalDate, -1))}`;
+    fertileText = `${formatItalianDate(removalDate)} – ${formatItalianDate(addDaysISO(removalDate, 6))}`;
+    ovulationText = formatItalianDate(addDaysISO(removalDate, 3));
+
+    const startTimeStr = lastCycle.startTime ? ` alle ${lastCycle.startTime}` : '';
+    summary = `Inserito il ${formatItalianDate(lastCycle.startDate)}${startTimeStr}. Rimozione prevista tra ${Math.max(daysToRemoval, 0)} giorni (${formatItalianDate(removalDate)}).`;
+
+    if (daysToRemoval === 2) {
+      alertMessage = `Mancano 2 giorni alla rimozione dell'anello (${formatItalianDate(removalDate)}).`;
+      audioTrigger = 'two_days_before';
+    } else if (daysToRemoval <= 0) {
+      alertMessage = `Oggi è il giorno per togliere l'anello (${formatItalianDate(removalDate)})! Poi partono 7 giorni di pausa fino al ${formatItalianDate(pauseEndDate)}.`;
+      audioTrigger = 'removal_day';
+    } else if (daysToRemoval === 1) {
+      alertMessage = `Domani è l'ultimo giorno dei 21 giorni: rimozione prevista il ${formatItalianDate(removalDate)}.`;
+    }
   } else {
-    currentBadge = 'Da rimettere (pausa superata)';
-    nextActionDate = reinsertDate;
-    nextActionLabel = `Era il ${formatShortDate(reinsertDate)}`;
-    alertMessage = `La pausa di 7 giorni è terminata il ${formatItalianDate(reinsertDate)}: rimetti l’anello e premi "Messo oggi".`;
+    // Anello rimosso -> fase di pausa 1-7 giorni (NON 1-21)
+    const pauseElapsed = daysBetween(lastCycle.endDate, today);
+    const pauseEndDate = addDaysISO(lastCycle.endDate, 7);
+    const nextInsertDate = pauseEndDate;
+    const endTimeStr = lastCycle.endTime ? ` alle ${lastCycle.endTime}` : '';
+
+    if (pauseElapsed >= 0 && pauseElapsed < 7) {
+      const pauseDay = pauseElapsed + 1;
+      currentBadge = `Senza anello: Giorno ${pauseDay} di 7`;
+      nextActionLabel = `${formatItalianDate(nextInsertDate)} (nuovo)`;
+      summary = `Tolto il ${formatItalianDate(lastCycle.endDate)}${endTimeStr}. Pausa ${pauseDay}/7 giorni: rimetti l'anello il ${formatItalianDate(nextInsertDate)}.`;
+      fertileText = `${formatItalianDate(lastCycle.endDate)} – ${formatItalianDate(addDaysISO(lastCycle.endDate, 6))}`;
+      ovulationText = formatItalianDate(addDaysISO(lastCycle.endDate, 3));
+      preCycleText = `${formatItalianDate(addDaysISO(nextInsertDate, 19))} – ${formatItalianDate(addDaysISO(nextInsertDate, 20))}`;
+    } else {
+      // Pausa di 7 giorni completata: in attesa del nuovo inserimento
+      const overdueDays = Math.max(0, daysBetween(nextInsertDate, today));
+      currentBadge = `Pausa conclusa (Giorno 7 di 7)`;
+      nextActionLabel = `${formatItalianDate(nextInsertDate)} (nuovo)`;
+      summary = overdueDays === 0
+        ? `I 7 giorni di pausa sono terminati: oggi (${formatItalianDate(nextInsertDate)}) va rimesso l'anello.`
+        : `Pausa terminata il ${formatItalianDate(nextInsertDate)} (${overdueDays} gg fa): segna il nuovo inserimento per ripartire da Giorno 1 di 21.`;
+      alertMessage = `Pausa di 7 giorni completata: segna il nuovo inserimento dell'anello.`;
+      fertileText = `${formatItalianDate(lastCycle.endDate)} – ${formatItalianDate(addDaysISO(lastCycle.endDate, 6))}`;
+      ovulationText = formatItalianDate(addDaysISO(lastCycle.endDate, 3));
+      preCycleText = `${formatItalianDate(addDaysISO(nextInsertDate, 19))} – ${formatItalianDate(addDaysISO(nextInsertDate, 20))}`;
+    }
   }
 
   return {
-    nextDate: nextActionDate,
-    nextActionLabel,
     currentBadge,
-    preCycleText: `Avviso ${formatShortDate(preAlertDate)} · Togliere ${formatShortDate(removeDate)}`,
-    ovulationText: `Rimettere ${formatShortDate(reinsertDate)}`,
-    fertileText: `Pausa 7 gg: ${formatShortDate(removeDate)} – ${formatShortDate(breakEndDate)}`,
-    summary: `Giorno 1: ${formatItalianDate(startDate)} · Fine 21 gg: ${formatItalianDate(wearEndDate)}`,
+    nextActionLabel,
+    summary,
     alertMessage,
+    audioTrigger,
+    preCycleText,
+    ovulationText,
+    fertileText,
     dayMarkers
   };
 }
