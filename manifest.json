@@ -1,6 +1,6 @@
 {
   "name": "Nostro Spazio",
-  "short_name": "Noi",
+  "short_name": "Anello",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#fff8fa",
@@ -8,14 +8,14 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "./assets/copertina.jpg",
+      "src": "/assets/copertina.jpg",
       "sizes": "512x512",
       "type": "image/jpeg"
     },
     {
-      "src": "assets/icon-512.png",
+      "src": "/assets/copertina.jpg",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/jpeg"
     }
   ]
 }
