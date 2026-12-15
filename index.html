@@ -6,20 +6,28 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Noi" />
-  <meta name="theme-color" content="#f7efe9" />
+  <meta name="theme-color" content="#fff8fa" />
   <title>Noi</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./assets/copertina.jpg" />
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
-  <!-- Schermata di sblocco con PIN -->
+  <!-- SCHERMATA INIZIALE + PIN -->
   <section id="lockScreen" class="lock-screen">
     <div class="lock-card">
-      <p class="eyebrow">Bari · Benevento</p>
-      <h1>Il nostro spazio</h1>
-      <p class="subtitle">Inserisci il PIN per aprire l'app</p>
-      <form id="pinForm" class="pin-form">
+      <div class="lock-photo-wrap">
+        <img
+          src="./assets/copertina.jpg"
+          alt="Noi"
+          onload="this.nextElementSibling.style.display='none'"
+          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"
+        />
+        <div class="lock-fallback">❤️</div>
+      </div>
+      <h1 class="lock-title">Bari · Benevento</h1>
+      <p class="muted lock-sub">Inserisci il PIN per aprire</p>
+      <form id="pinForm" class="stack-form">
         <input
           type="password"
           id="pinInput"
@@ -28,109 +36,94 @@
           placeholder="PIN"
           required
         />
-        <button type="submit" class="primary-btn">Entra</button>
+        <button type="submit" class="btn btn-primary">Entra</button>
       </form>
-      <p id="pinError" class="error-text" aria-live="polite"></p>
+      <p id="pinError" class="pin-error" aria-live="polite"></p>
     </div>
   </section>
 
-  <!-- Applicazione principale -->
+  <!-- APP PRINCIPALE -->
   <div id="appShell" class="app-shell hidden">
-    <header class="top-header">
+    <header class="app-header">
       <h1 id="headerTitle">Anello</h1>
     </header>
 
-    <main class="content">
+    <main class="app-main">
       <!-- TAB 1: ANELLO -->
       <section id="view-cycle" class="tab-view active">
-        <div class="card status-card">
-          <div class="status-top">
-            <span id="currentPhaseBadge" class="badge">Caricamento...</span>
-            <span id="nextPeriodDate" class="next-date">—</span>
-          </div>
-          <p id="cycleSummary" class="status-summary">Sto leggendo i dati del ciclo...</p>
+        <div class="card hero-card">
+          <span id="currentPhaseBadge" class="phase-badge">Caricamento...</span>
+          <p class="label">Prossimo passo</p>
+          <div id="nextPeriodDate" class="big-date">—</div>
+          <p id="cycleSummary" class="muted">Sto leggendo i dati del ciclo...</p>
 
-          <div class="action-row">
-            <label for="actionTimeInput" class="inline-label">Orario</label>
-            <input type="time" id="actionTimeInput" />
+          <div class="inline-form" style="margin-bottom: 10px;">
+            <input type="time" id="actionTimeInput" aria-label="Orario azione" />
           </div>
 
-          <div class="btn-group">
-            <button type="button" id="btnStartPeriod" class="primary-btn">Messo oggi (Giorno 1)</button>
-            <button type="button" id="btnEndPeriod" class="secondary-btn">Tolto oggi</button>
+          <div class="actions-row">
+            <button type="button" id="btnStartPeriod" class="btn btn-primary">Messo oggi (Giorno 1)</button>
+            <button type="button" id="btnEndPeriod" class="btn btn-secondary">Tolto oggi</button>
           </div>
 
-          <div class="btn-row-single">
-            <button type="button" id="btnEnableNotifs" class="ghost-btn">Attiva notifiche iPhone</button>
+          <div class="actions-row" style="margin-top: 10px;">
+            <button type="button" id="btnEnableNotifs" class="btn btn-secondary">Attiva notifiche iPhone</button>
           </div>
         </div>
 
         <!-- Calendario mensile (proiezione 1 anno) -->
-        <div class="card calendar-card">
+        <div class="card">
           <div class="calendar-header">
-            <button type="button" id="prevMonthBtn" class="icon-btn" aria-label="Mese precedente">‹</button>
-            <h2 id="calendarMonthTitle">Mese</h2>
-            <button type="button" id="nextMonthBtn" class="icon-btn" aria-label="Mese successivo">›</button>
+            <button type="button" id="prevMonthBtn" class="btn btn-icon" aria-label="Mese precedente">‹</button>
+            <h2 id="calendarMonthTitle" class="calendar-title">Mese</h2>
+            <button type="button" id="nextMonthBtn" class="btn btn-icon" aria-label="Mese successivo">›</button>
           </div>
 
-          <div class="weekdays-grid">
+          <div class="calendar-weekdays">
             <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
           </div>
           <div id="calendarGrid" class="calendar-grid"></div>
 
-          <div class="legend">
-            <span><i class="dot dot-period"></i> Anello attivo</span>
-            <span><i class="dot dot-pre"></i> Pre-avviso (2 gg)</span>
-            <span><i class="dot dot-fertile"></i> Pausa / Fertile</span>
-            <span><i class="dot dot-ovulation"></i> Picco / Ovulazione</span>
+          <div class="calendar-legend">
+            <span class="legend-item"><i class="dot dot-period"></i> Anello (1–21)</span>
+            <span class="legend-item"><i class="dot dot-pre"></i> Pre-avviso (2 gg)</span>
+            <span class="legend-item"><i class="dot dot-fertile"></i> Pausa / Fertile</span>
+            <span class="legend-item"><i class="dot dot-ov"></i> Picco</span>
           </div>
         </div>
 
         <!-- Finestre indicative -->
-        <div class="card info-grid">
-          <div>
-            <span class="info-label">Pre-avviso rimozione</span>
-            <strong id="preCycleWindow" class="info-value">—</strong>
-          </div>
-          <div>
-            <span class="info-label">Picco indicativo</span>
-            <strong id="ovulationDate" class="info-value">—</strong>
-          </div>
-          <div>
-            <span class="info-label">Finestra pausa / fertile</span>
-            <strong id="fertileWindow" class="info-value">—</strong>
+        <div class="card">
+          <div class="phases-grid">
+            <div class="phase-box">
+              <span class="phase-tag pre">Pre-avviso</span>
+              <strong id="preCycleWindow">—</strong>
+              <small class="muted">2 giorni prima</small>
+            </div>
+            <div class="phase-box">
+              <span class="phase-tag ov">Finestra</span>
+              <strong id="ovulationDate">—</strong>
+              <small id="fertileWindow" class="muted">—</small>
+            </div>
           </div>
         </div>
 
         <!-- Aggiunta manuale ciclo storico -->
         <div class="card">
-          <h2>Aggiungi o registra ciclo</h2>
+          <h2>Registra o aggiungi ciclo storico</h2>
           <form id="manualCycleForm" class="stack-form">
-            <div class="form-row">
-              <label>
-                Data inserimento
-                <input type="date" id="manualStartDate" required />
-              </label>
-              <label>
-                Ora inserimento
-                <input type="time" id="manualStartTime" />
-              </label>
+            <div class="inline-form">
+              <input type="date" id="manualStartDate" aria-label="Data inserimento" required />
+              <input type="time" id="manualStartTime" aria-label="Ora inserimento" />
             </div>
-            <div class="form-row">
-              <label>
-                Data rimozione (opzionale)
-                <input type="date" id="manualEndDate" />
-              </label>
-              <label>
-                Ora rimozione
-                <input type="time" id="manualEndTime" />
-              </label>
+            <div class="inline-form">
+              <input type="date" id="manualEndDate" aria-label="Data rimozione (opzionale)" />
+              <input type="time" id="manualEndTime" aria-label="Ora rimozione" />
             </div>
-            <button type="submit" class="secondary-btn">Salva ciclo</button>
+            <button type="submit" class="btn btn-secondary">Salva ciclo</button>
           </form>
 
-          <h3 class="list-heading">Storico cicli</h3>
-          <ul id="cycleHistoryList" class="history-list"></ul>
+          <ul id="cycleHistoryList" class="list"></ul>
         </div>
       </section>
 
@@ -139,23 +132,11 @@
         <div class="card">
           <h2>Nuovo ricordo</h2>
           <form id="memoryForm" class="stack-form">
-            <label>
-              Titolo
-              <input type="text" id="memoryTitle" placeholder="Es. Weekend a Bari" required />
-            </label>
-            <label>
-              Data
-              <input type="date" id="memoryDate" required />
-            </label>
-            <label>
-              Foto (opzionale)
-              <input type="file" id="memoryPhoto" accept="image/*" />
-            </label>
-            <label>
-              Dedica o descrizione
-              <textarea id="memoryCaption" rows="3" placeholder="Scrivi un pensiero..."></textarea>
-            </label>
-            <button type="submit" class="primary-btn">Salva ricordo</button>
+            <input type="text" id="memoryTitle" placeholder="Titolo (es. Weekend a Bari)" required />
+            <input type="date" id="memoryDate" required />
+            <input type="file" id="memoryPhoto" accept="image/*" />
+            <textarea id="memoryCaption" rows="3" placeholder="Scrivi una dedica o un pensiero..."></textarea>
+            <button type="submit" class="btn btn-primary">Salva ricordo</button>
           </form>
         </div>
 
@@ -165,39 +146,39 @@
       <!-- TAB 3: NOI -->
       <section id="view-us" class="tab-view">
         <div class="card hero-card">
-          <img src="./assets/copertina.jpg" alt="Copertina" class="cover-photo" />
-          <div class="countdown-box">
-            <div id="countdownDays" class="countdown-days">Imposta data</div>
-            <p id="countdownSub" class="countdown-sub">Scegli il giorno in cui vi rivedete</p>
+          <div class="lock-photo-wrap">
+            <img
+              src="./assets/copertina.jpg"
+              alt="Noi"
+              onload="this.nextElementSibling.style.display='none'"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"
+            />
+            <div class="lock-fallback">❤️</div>
           </div>
-          <form id="meetDateForm" class="stack-form">
-            <label>
-              Prossimo incontro
-              <input type="date" id="nextMeetInput" required />
-            </label>
-            <button type="submit" class="primary-btn">Salva data incontro</button>
+          <p class="label">Prossimo incontro</p>
+          <div id="countdownDays" class="big-date">Imposta data</div>
+          <p id="countdownSub" class="muted">Scegli il giorno in cui vi rivedete</p>
+
+          <form id="meetDateForm" class="inline-form">
+            <input type="date" id="nextMeetInput" required />
+            <button type="submit" class="btn btn-small">Salva</button>
           </form>
         </div>
 
-        <!-- Campo note spostato in questa sezione -->
+        <!-- Campo note spostato in un'altra sezione -->
         <div class="card">
           <h2>Note</h2>
           <form id="notesForm" class="stack-form">
-            <label>
-              Appunti e promemoria
-              <textarea id="sharedNotesInput" rows="5" placeholder="Scrivi qui le vostre note..."></textarea>
-            </label>
-            <div class="notes-footer">
-              <button type="submit" class="secondary-btn">Salva note</button>
-              <span id="notesSavedFeedback" class="saved-feedback" aria-live="polite"></span>
-            </div>
+            <textarea id="sharedNotesInput" rows="4" placeholder="Scrivi qui le vostre note..."></textarea>
+            <button type="submit" class="btn btn-secondary">Salva note</button>
+            <p id="notesSavedFeedback" class="muted" style="margin: 0;"></p>
           </form>
         </div>
       </section>
     </main>
 
-    <!-- Barra di navigazione inferiore -->
-    <nav class="bottom-nav" aria-label="Navigazione principale">
+    <!-- Barra inferiore -->
+    <nav class="tab-bar" aria-label="Navigazione">
       <button type="button" class="tab-btn active" data-target="view-cycle">Anello</button>
       <button type="button" class="tab-btn" data-target="view-memories">Ricordi</button>
       <button type="button" class="tab-btn" data-target="view-us">Noi</button>
