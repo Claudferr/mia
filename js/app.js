@@ -1,14 +1,27 @@
-// Sostituisci con lo SHA-256 generato sul Mac del vostro PIN (es. printf "1402" | shasum -a 256)
 const ENGAGEMENT_PIN_HASH = 'ae01d2bd4413b8769f0aed2f0ef91453308bed46568c3820f83aaa4be8f1488f';
+const REMOVAL_AUDIO_PATH = './assets/avviso-rimozione.mp3';
 
 let currentCalYear = new Date().getFullYear();
 let currentCalMonth = new Date().getMonth();
 let latestDayMarkers = {};
+let audioPlayer = null;
 
 function showCycleFeedback(message) {
   const el = document.getElementById('cycleSummary');
   if (!el) return;
   el.textContent = message;
+}
+
+function playRemovalAudio() {
+  try {
+    if (!audioPlayer) {
+      audioPlayer = new Audio(REMOVAL_AUDIO_PATH);
+    }
+    audioPlayer.currentTime = 0;
+    audioPlayer.play().catch(() => {
+      // Se il browser blocca l'audio automatico, verrà riprodotto al primo tocco utile
+    });
+  } catch (_) {}
 }
 
 function compressImage(file, maxSide = 1200, quality = 0.8) {
@@ -54,29 +67,54 @@ async function sha256Hex(text) {
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function syncNotificationButtonState() {
+  const btn = document.getElementById('btnEnableNotifs');
+  if (!btn || !('Notification' in window)) return;
+
+  if (Notification.permission === 'granted') {
+    btn.textContent = 'Notifiche attive ✓ (Prova audio)';
+  } else if (Notification.permission === 'denied') {
+    btn.textContent = 'Notifiche bloccate in Impostazioni';
+  } else {
+    btn.textContent = 'Attiva notifiche iPhone';
+  }
+}
+
 async function requestIphoneNotifications() {
   if (!('Notification' in window)) {
     showCycleFeedback('Questo browser non supporta le notifiche. Su iPhone aggiungila alla Schermata Home.');
     return;
   }
 
+  if (Notification.permission === 'granted') {
+    playRemovalAudio();
+    showCycleFeedback('Notifiche già attive! Riprodotto il tuo audio di promemoria.');
+    syncNotificationButtonState();
+    return;
+  }
+
   const permission = await Notification.requestPermission();
+  syncNotificationButtonState();
+
   if (permission === 'granted') {
-    showCycleFeedback('Notifiche attivate! Ti avviserò anche qui dentro quando si avvicinano i 21 giorni o il 7° giorno di pausa.');
-  } else {
-    showCycleFeedback('Permesso notifiche non concesso: vedrai comunque gli avvisi evidenziati nell’app.');
+    playRemovalAudio();
+    showCycleFeedback('Notifiche attivate! Riceverai l’avviso 2 giorni prima e il giorno della rimozione.');
+  } else if (permission === 'denied') {
+    showCycleFeedback('Le notifiche risultano disattivate per il sito: puoi abilitarle dalle Impostazioni del telefono.');
   }
 }
 
 function triggerCycleAlertIfNeeded(prediction) {
-  if (!prediction || !prediction.alertMessage) return;
+  if (!prediction || !prediction.audioTrigger) return;
 
   const today = todayISO();
-  const notifKey = `ring_notif_${today}_${prediction.currentBadge}`;
-  if (sessionStorage.getItem(notifKey)) return;
-  sessionStorage.setItem(notifKey, '1');
+  const alertKey = `ring_alert_${today}_${prediction.audioTrigger}`;
+  if (sessionStorage.getItem(alertKey)) return;
+  sessionStorage.setItem(alertKey, '1');
 
-  if ('Notification' in window && Notification.permission === 'granted') {
+  playRemovalAudio();
+
+  if ('Notification' in window && Notification.permission === 'granted' && prediction.alertMessage) {
     try {
       new Notification('Promemoria Anello', {
         body: prediction.alertMessage
@@ -104,6 +142,7 @@ function setupLockScreen() {
       lockScreen.classList.add('hidden');
       appShell.classList.remove('hidden');
       pinInput.value = '';
+      renderCycleSection();
     } else {
       pinError.textContent = 'Mmm no, riprova con la nostra data di fidanzamento ❤️';
       pinInput.select();
@@ -170,7 +209,12 @@ async function renderCycleSection() {
   document.getElementById('fertileWindow').textContent = prediction.fertileText;
 
   renderCalendar(latestDayMarkers);
-  triggerCycleAlertIfNeeded(prediction);
+  syncNotificationButtonState();
+
+  const lockScreen = document.getElementById('lockScreen');
+  if (!lockScreen || lockScreen.classList.contains('hidden')) {
+    triggerCycleAlertIfNeeded(prediction);
+  }
 
   const listEl = document.getElementById('cycleHistoryList');
   listEl.innerHTML = '';
@@ -178,9 +222,13 @@ async function renderCycleSection() {
   const sortedDesc = [...cycles].sort((a, b) => b.startDate.localeCompare(a.startDate));
   for (const c of sortedDesc) {
     const li = document.createElement('li');
-    const fineText = c.endDate ? ` → tolto ${formatItalianDate(c.endDate)}` : ' (in corso)';
+    const startOra = c.startTime ? ` (${c.startTime})` : '';
+    const fineText = c.endDate
+      ? ` → tolto ${formatItalianDate(c.endDate)}${c.endTime ? ` (${c.endTime})` : ''}`
+      : ' (in corso)';
+
     li.innerHTML = `
-      <span><strong>${formatItalianDate(c.startDate)}</strong>${fineText}</span>
+      <span><strong>${formatItalianDate(c.startDate)}</strong>${startOra}${fineText}</span>
       <button type="button" class="delete-btn" data-id="${c.id}">Elimina</button>
     `;
     li.querySelector('.delete-btn').addEventListener('click', async () => {
@@ -230,10 +278,17 @@ async function renderMemoriesSection() {
   }
 }
 
-async function renderCountdownSection() {
+async function renderCountdownAndNotesSection() {
   const meetDate = await getSetting('nextMeetDate', null);
+  const sharedNotes = await getSetting('sharedNotes', '');
+
   const daysEl = document.getElementById('countdownDays');
   const subEl = document.getElementById('countdownSub');
+  const notesInput = document.getElementById('sharedNotesInput');
+
+  if (notesInput && document.activeElement !== notesInput) {
+    notesInput.value = sharedNotes || '';
+  }
 
   if (!meetDate) {
     daysEl.textContent = 'Imposta data';
@@ -283,6 +338,9 @@ function setupEvents() {
     btnStart.addEventListener('click', async () => {
       try {
         const today = todayISO();
+        const oraInput = document.getElementById('actionTimeInput')?.value;
+        const startTime = oraInput || nowTimeHHMM();
+
         const cycles = await getAll('cycles');
         const alreadyStartedToday = cycles.some((c) => c.startDate === today);
 
@@ -291,12 +349,12 @@ function setupEvents() {
           return;
         }
 
-        await addItem('cycles', { startDate: today, endDate: null });
+        await addItem('cycles', { startDate: today, startTime, endDate: null, endTime: null });
         const now = new Date();
         currentCalYear = now.getFullYear();
         currentCalMonth = now.getMonth();
         await renderCycleSection();
-        showCycleFeedback(`Anello segnato per oggi (${formatItalianDate(today)}): inizia il ciclo di 21 giorni.`);
+        showCycleFeedback(`Anello segnato oggi (${formatItalianDate(today)}) alle ${startTime}: inizia il ciclo di 21 giorni.`);
       } catch (err) {
         console.error(err);
         showCycleFeedback('Errore nel salvataggio. Riprova.');
@@ -308,6 +366,9 @@ function setupEvents() {
     btnEnd.addEventListener('click', async () => {
       try {
         const today = todayISO();
+        const oraInput = document.getElementById('actionTimeInput')?.value;
+        const endTime = oraInput || nowTimeHHMM();
+
         const cycles = await getAll('cycles');
         const openCycle = [...cycles]
           .sort((a, b) => b.startDate.localeCompare(a.startDate))
@@ -319,9 +380,10 @@ function setupEvents() {
         }
 
         openCycle.endDate = today < openCycle.startDate ? openCycle.startDate : today;
+        openCycle.endTime = endTime;
         await updateItem('cycles', openCycle);
         await renderCycleSection();
-        showCycleFeedback(`Anello tolto il ${formatItalianDate(openCycle.endDate)}: partono i 7 giorni di pausa.`);
+        showCycleFeedback(`Anello tolto il ${formatItalianDate(openCycle.endDate)} alle ${endTime}: partono i 7 giorni di pausa.`);
       } catch (err) {
         console.error(err);
         showCycleFeedback('Errore nell’aggiornamento.');
@@ -351,9 +413,19 @@ function setupEvents() {
 
   document.getElementById('manualCycleForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const val = document.getElementById('manualStartDate').value;
-    if (!val) return;
-    await addItem('cycles', { startDate: val, endDate: null });
+    const startDate = document.getElementById('manualStartDate').value;
+    const startTime = document.getElementById('manualStartTime')?.value || nowTimeHHMM();
+    const endDate = document.getElementById('manualEndDate')?.value || null;
+    const endTime = endDate ? (document.getElementById('manualEndTime')?.value || nowTimeHHMM()) : null;
+
+    if (!startDate) return;
+
+    await addItem('cycles', {
+      startDate,
+      startTime,
+      endDate: endDate || null,
+      endTime
+    });
     e.target.reset();
     await renderCycleSection();
   });
@@ -381,7 +453,20 @@ function setupEvents() {
     const val = document.getElementById('nextMeetInput').value;
     if (!val) return;
     await setSetting('nextMeetDate', val);
-    await renderCountdownSection();
+    await renderCountdownAndNotesSection();
+  });
+
+  document.getElementById('notesForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = document.getElementById('sharedNotesInput')?.value || '';
+    await setSetting('sharedNotes', text);
+    const feedback = document.getElementById('notesSavedFeedback');
+    if (feedback) {
+      feedback.textContent = 'Note salvate ✓';
+      setTimeout(() => {
+        feedback.textContent = '';
+      }, 2000);
+    }
   });
 }
 
@@ -392,6 +477,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const memDateInput = document.getElementById('memoryDate');
   if (memDateInput) memDateInput.value = todayISO();
+
+  const actionTimeInput = document.getElementById('actionTimeInput');
+  if (actionTimeInput) actionTimeInput.value = nowTimeHHMM();
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -404,7 +492,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await Promise.all([
       renderCycleSection(),
       renderMemoriesSection(),
-      renderCountdownSection()
+      renderCountdownAndNotesSection()
     ]);
   } catch (err) {
     console.error(err);
