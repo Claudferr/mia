@@ -2,112 +2,135 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Noi" />
-  <meta name="theme-color" content="#d6336c" />
-  <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="css/style.css" />
-  <title>Nostro Spazio</title>
+  <meta name="theme-color" content="#f7efe9" />
+  <title>Noi</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/copertina.jpg" />
+  <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
-  <!-- SCHERMATA INIZIALE + BLOCCO PIN -->
-  <div id="lockScreen" class="lock-screen">
+  <!-- Schermata di sblocco con PIN -->
+  <section id="lockScreen" class="lock-screen">
     <div class="lock-card">
-      <div class="lock-photo-wrap">
-        <img
-          id="lockPhoto"
-          src="assets/copertina.jpg"
-          alt="Noi due"
-          onerror="this.style.display='none'; document.getElementById('lockFallback').style.display='flex';"
-        />
-        <div id="lockFallback" class="lock-fallback">❤️</div>
-      </div>
-
-      <p class="label">Il nostro angolo privato</p>
-      <h1 class="lock-title">Ciao amore</h1>
-      <p class="muted lock-sub">Inserisci la nostra data di fidanzamento per entrare</p>
-
-      <form id="pinForm" class="stack-form">
+      <p class="eyebrow">Bari · Benevento</p>
+      <h1>Il nostro spazio</h1>
+      <p class="subtitle">Inserisci il PIN per aprire l'app</p>
+      <form id="pinForm" class="pin-form">
         <input
           type="password"
           id="pinInput"
           inputmode="numeric"
-          pattern="[0-9]*"
-          placeholder="Es. GGMM o GGMMAAAA"
-          autocomplete="off"
+          autocomplete="current-password"
+          placeholder="PIN"
           required
         />
-        <button type="submit" class="btn btn-primary">Entra</button>
+        <button type="submit" class="primary-btn">Entra</button>
       </form>
-      <p id="pinError" class="pin-error"></p>
+      <p id="pinError" class="error-text" aria-live="polite"></p>
     </div>
-  </div>
+  </section>
 
-  <!-- APP PRINCIPALE -->
+  <!-- Applicazione principale -->
   <div id="appShell" class="app-shell hidden">
-    <header class="app-header">
+    <header class="top-header">
       <h1 id="headerTitle">Anello</h1>
     </header>
 
-    <main class="app-main">
-      <!-- TAB 1: ANELLO (21 SI / 7 NO) -->
+    <main class="content">
+      <!-- TAB 1: ANELLO -->
       <section id="view-cycle" class="tab-view active">
-        <div class="card hero-card">
-          <div id="currentPhaseBadge" class="phase-badge">Nessun anello registrato</div>
-          <p class="label">Prossima azione</p>
-          <div id="nextPeriodDate" class="big-date">—</div>
-          <p id="cycleSummary" class="muted">Registra il giorno in cui hai messo l'anello (Giorno 1).</p>
-          <div class="actions-row">
-            <button type="button" id="btnStartPeriod" class="btn btn-primary">Messo oggi (Giorno 1)</button>
-            <button type="button" id="btnEndPeriod" class="btn btn-secondary">Tolto oggi (Pausa 7 gg)</button>
+        <div class="card status-card">
+          <div class="status-top">
+            <span id="currentPhaseBadge" class="badge">Caricamento...</span>
+            <span id="nextPeriodDate" class="next-date">—</span>
           </div>
-          <div class="actions-row" style="margin-top: 8px;">
-            <button type="button" id="btnEnableNotifs" class="btn btn-small">Attiva notifiche iPhone</button>
+          <p id="cycleSummary" class="status-summary">Sto leggendo i dati del ciclo...</p>
+
+          <div class="action-row">
+            <label for="actionTimeInput" class="inline-label">Orario</label>
+            <input type="time" id="actionTimeInput" />
+          </div>
+
+          <div class="btn-group">
+            <button type="button" id="btnStartPeriod" class="primary-btn">Messo oggi (Giorno 1)</button>
+            <button type="button" id="btnEndPeriod" class="secondary-btn">Tolto oggi</button>
+          </div>
+
+          <div class="btn-row-single">
+            <button type="button" id="btnEnableNotifs" class="ghost-btn">Attiva notifiche iPhone</button>
           </div>
         </div>
 
-        <div class="phases-grid">
-          <div class="card phase-box">
-            <span class="phase-tag pre">Rimozione (21 gg)</span>
-            <strong id="preCycleWindow">—</strong>
-            <small class="muted">Avviso 2 gg prima + giorno 21</small>
-          </div>
-          <div class="card phase-box">
-            <span class="phase-tag ov">Pausa 7 gg → Nuovo</span>
-            <strong id="ovulationDate">—</strong>
-            <small id="fertileWindow" class="muted">Rimettere dopo 7 giorni</small>
-          </div>
-        </div>
-
+        <!-- Calendario mensile (proiezione 1 anno) -->
         <div class="card calendar-card">
           <div class="calendar-header">
-            <button type="button" id="prevMonthBtn" class="btn btn-icon" aria-label="Mese precedente">‹</button>
-            <h2 id="calendarMonthTitle" class="calendar-title">Mese Anno</h2>
-            <button type="button" id="nextMonthBtn" class="btn btn-icon" aria-label="Mese successivo">›</button>
+            <button type="button" id="prevMonthBtn" class="icon-btn" aria-label="Mese precedente">‹</button>
+            <h2 id="calendarMonthTitle">Mese</h2>
+            <button type="button" id="nextMonthBtn" class="icon-btn" aria-label="Mese successivo">›</button>
           </div>
 
-          <div class="calendar-weekdays">
+          <div class="weekdays-grid">
             <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
           </div>
           <div id="calendarGrid" class="calendar-grid"></div>
 
-          <div class="calendar-legend">
-            <span class="legend-item"><i class="dot dot-period"></i>Con anello (21 gg)</span>
-            <span class="legend-item"><i class="dot dot-pre"></i>Avviso / Rimozione</span>
-            <span class="legend-item"><i class="dot dot-fertile"></i>Pausa 7 gg (ciclo)</span>
-            <span class="legend-item"><i class="dot dot-ov"></i>Rimettere anello</span>
+          <div class="legend">
+            <span><i class="dot dot-period"></i> Anello attivo</span>
+            <span><i class="dot dot-pre"></i> Pre-avviso (2 gg)</span>
+            <span><i class="dot dot-fertile"></i> Pausa / Fertile</span>
+            <span><i class="dot dot-ovulation"></i> Picco / Ovulazione</span>
           </div>
         </div>
 
+        <!-- Finestre indicative -->
+        <div class="card info-grid">
+          <div>
+            <span class="info-label">Pre-avviso rimozione</span>
+            <strong id="preCycleWindow" class="info-value">—</strong>
+          </div>
+          <div>
+            <span class="info-label">Picco indicativo</span>
+            <strong id="ovulationDate" class="info-value">—</strong>
+          </div>
+          <div>
+            <span class="info-label">Finestra pausa / fertile</span>
+            <strong id="fertileWindow" class="info-value">—</strong>
+          </div>
+        </div>
+
+        <!-- Aggiunta manuale ciclo storico -->
         <div class="card">
-          <h2>Storico cicli anello</h2>
-          <form id="manualCycleForm" class="inline-form">
-            <input type="date" id="manualStartDate" required />
-            <button type="submit" class="btn btn-small">Aggiungi inserimento</button>
+          <h2>Aggiungi o registra ciclo</h2>
+          <form id="manualCycleForm" class="stack-form">
+            <div class="form-row">
+              <label>
+                Data inserimento
+                <input type="date" id="manualStartDate" required />
+              </label>
+              <label>
+                Ora inserimento
+                <input type="time" id="manualStartTime" />
+              </label>
+            </div>
+            <div class="form-row">
+              <label>
+                Data rimozione (opzionale)
+                <input type="date" id="manualEndDate" />
+              </label>
+              <label>
+                Ora rimozione
+                <input type="time" id="manualEndTime" />
+              </label>
+            </div>
+            <button type="submit" class="secondary-btn">Salva ciclo</button>
           </form>
-          <ul id="cycleHistoryList" class="list"></ul>
+
+          <h3 class="list-heading">Storico cicli</h3>
+          <ul id="cycleHistoryList" class="history-list"></ul>
         </div>
       </section>
 
@@ -116,11 +139,23 @@
         <div class="card">
           <h2>Nuovo ricordo</h2>
           <form id="memoryForm" class="stack-form">
-            <input type="text" id="memoryTitle" placeholder="Titolo (es. Primo weekend insieme)" required />
-            <input type="date" id="memoryDate" required />
-            <textarea id="memoryCaption" rows="2" placeholder="Scrivi una dedica o un dettaglio..."></textarea>
-            <input type="file" id="memoryPhoto" accept="image/*" />
-            <button type="submit" class="btn btn-primary">Salva in locale</button>
+            <label>
+              Titolo
+              <input type="text" id="memoryTitle" placeholder="Es. Weekend a Bari" required />
+            </label>
+            <label>
+              Data
+              <input type="date" id="memoryDate" required />
+            </label>
+            <label>
+              Foto (opzionale)
+              <input type="file" id="memoryPhoto" accept="image/*" />
+            </label>
+            <label>
+              Dedica o descrizione
+              <textarea id="memoryCaption" rows="3" placeholder="Scrivi un pensiero..."></textarea>
+            </label>
+            <button type="submit" class="primary-btn">Salva ricordo</button>
           </form>
         </div>
 
@@ -130,33 +165,47 @@
       <!-- TAB 3: NOI -->
       <section id="view-us" class="tab-view">
         <div class="card hero-card">
-          <p class="label">Bari ↔ Benevento</p>
-          <div id="countdownDays" class="big-date">Imposta data</div>
-          <p id="countdownSub" class="muted">Scegli il giorno in cui vi rivedete</p>
-          <form id="meetDateForm" class="inline-form">
-            <input type="date" id="nextMeetInput" required />
-            <button type="submit" class="btn btn-small">Salva</button>
+          <img src="./assets/copertina.jpg" alt="Copertina" class="cover-photo" />
+          <div class="countdown-box">
+            <div id="countdownDays" class="countdown-days">Imposta data</div>
+            <p id="countdownSub" class="countdown-sub">Scegli il giorno in cui vi rivedete</p>
+          </div>
+          <form id="meetDateForm" class="stack-form">
+            <label>
+              Prossimo incontro
+              <input type="date" id="nextMeetInput" required />
+            </label>
+            <button type="submit" class="primary-btn">Salva data incontro</button>
           </form>
         </div>
 
+        <!-- Campo note spostato in questa sezione -->
         <div class="card">
-          <h2>Dedica per te</h2>
-          <p id="loveLetter" class="letter-text">
-            Questa app vive sul tuo telefono, in locale, senza passare da nessuno. È il nostro angolo privato per tenere traccia di tutto ciò che conta.
-          </p>
+          <h2>Note</h2>
+          <form id="notesForm" class="stack-form">
+            <label>
+              Appunti e promemoria
+              <textarea id="sharedNotesInput" rows="5" placeholder="Scrivi qui le vostre note..."></textarea>
+            </label>
+            <div class="notes-footer">
+              <button type="submit" class="secondary-btn">Salva note</button>
+              <span id="notesSavedFeedback" class="saved-feedback" aria-live="polite"></span>
+            </div>
+          </form>
         </div>
       </section>
     </main>
 
-    <nav class="tab-bar">
-      <button class="tab-btn active" data-target="view-cycle">Anello</button>
-      <button class="tab-btn" data-target="view-memories">Ricordi</button>
-      <button class="tab-btn" data-target="view-us">Noi</button>
+    <!-- Barra di navigazione inferiore -->
+    <nav class="bottom-nav" aria-label="Navigazione principale">
+      <button type="button" class="tab-btn active" data-target="view-cycle">Anello</button>
+      <button type="button" class="tab-btn" data-target="view-memories">Ricordi</button>
+      <button type="button" class="tab-btn" data-target="view-us">Noi</button>
     </nav>
   </div>
 
-  <script src="js/db.js"></script>
-  <script src="js/cycle.js"></script>
-  <script src="js/app.js"></script>
+  <script src="./js/db.js"></script>
+  <script src="./js/cycle.js"></script>
+  <script src="./js/app.js"></script>
 </body>
 </html>
