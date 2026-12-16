@@ -1,4 +1,5 @@
-const ENGAGEMENT_PIN_HASH = 'ae01d2bd4413b8769f0aed2f0ef91453308bed46568c3820f83aaa4be8f1488f';
+// Sostituisci con lo SHA-256 generato sul Mac del vostro PIN (es. printf "1402" | shasum -a 256)
+const ENGAGEMENT_PIN_HASH = 'incolla_qui_lo_sha256_a_64_caratteri';
 const REMOVAL_AUDIO_PATH = './assets/avviso-rimozione.mp3';
 
 let currentCalYear = new Date().getFullYear();
@@ -18,9 +19,7 @@ function playRemovalAudio() {
       audioPlayer = new Audio(REMOVAL_AUDIO_PATH);
     }
     audioPlayer.currentTime = 0;
-    audioPlayer.play().catch(() => {
-      // Se il browser blocca l'audio automatico, verrà riprodotto al primo tocco utile
-    });
+    audioPlayer.play().catch(() => {});
   } catch (_) {}
 }
 
@@ -196,6 +195,55 @@ function renderCalendar(dayMarkers = {}) {
   }
 }
 
+async function renderStockAndSymptoms() {
+  const stock = await getSetting('ringStock', 3);
+  const stockEl = document.getElementById('ringStockStatus');
+  if (stockEl) {
+    if (stock <= 0) {
+      stockEl.textContent = 'Anelli rimasti in scatola: 0 — Ricordati di comprare una nuova confezione!';
+    } else if (stock === 1) {
+      stockEl.textContent = 'Anelli rimasti in scatola: 1 (ultimo anello disponibile)';
+    } else {
+      stockEl.textContent = `Anelli rimasti in scatola: ${stock}`;
+    }
+  }
+
+  const symptoms = await getAll('symptoms');
+  const today = todayISO();
+  const todayEntry = symptoms.find((s) => s.date === today);
+
+  document.querySelectorAll('.mood-btn').forEach((btn) => {
+    if (todayEntry && btn.dataset.mood === todayEntry.mood) {
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn-primary');
+    } else {
+      btn.classList.remove('btn-primary');
+      btn.classList.add('btn-secondary');
+    }
+  });
+
+  const symList = document.getElementById('symptomsHistoryList');
+  if (!symList) return;
+  symList.innerHTML = '';
+
+  const recentSymptoms = [...symptoms]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 7);
+
+  for (const s of recentSymptoms) {
+    const li = document.createElement('li');
+    li.innerHTML = `
+      <span><strong>${formatItalianDate(s.date)}</strong>: ${s.mood}</span>
+      <button type="button" class="delete-btn" data-date="${s.date}">Elimina</button>
+    `;
+    li.querySelector('.delete-btn').addEventListener('click', async () => {
+      await deleteItem('symptoms', s.date);
+      await renderStockAndSymptoms();
+    });
+    symList.appendChild(li);
+  }
+}
+
 async function renderCycleSection() {
   const cycles = await getAll('cycles');
   const prediction = calculateCyclePrediction(cycles);
@@ -210,6 +258,7 @@ async function renderCycleSection() {
 
   renderCalendar(latestDayMarkers);
   syncNotificationButtonState();
+  await renderStockAndSymptoms();
 
   const lockScreen = document.getElementById('lockScreen');
   if (!lockScreen || lockScreen.classList.contains('hidden')) {
@@ -278,8 +327,9 @@ async function renderMemoriesSection() {
   }
 }
 
-async function renderCountdownAndNotesSection() {
+async function renderUsSection() {
   const meetDate = await getSetting('nextMeetDate', null);
+  const anniversaryDate = await getSetting('anniversaryDate', null);
   const sharedNotes = await getSetting('sharedNotes', '');
 
   const daysEl = document.getElementById('countdownDays');
@@ -293,21 +343,100 @@ async function renderCountdownAndNotesSection() {
   if (!meetDate) {
     daysEl.textContent = 'Imposta data';
     subEl.textContent = 'Scegli il giorno in cui vi rivedete';
-    return;
+  } else {
+    document.getElementById('nextMeetInput').value = meetDate;
+    const diff = daysBetween(todayISO(), meetDate);
+
+    if (diff > 0) {
+      daysEl.textContent = `-${diff} giorni`;
+      subEl.textContent = `Prossimo incontro: ${formatItalianDate(meetDate)}`;
+    } else if (diff === 0) {
+      daysEl.textContent = 'È oggi!';
+      subEl.textContent = 'Buon incontro a Bari o Benevento ❤️';
+    } else {
+      daysEl.textContent = 'Data passata';
+      subEl.textContent = 'Imposta la prossima data in cui vi rivedrete';
+    }
   }
 
-  document.getElementById('nextMeetInput').value = meetDate;
-  const diff = daysBetween(todayISO(), meetDate);
+  // Contatore Insieme da + traguardi
+  const togetherBig = document.getElementById('togetherDaysBig');
+  const togetherSub = document.getElementById('togetherMilestoneSub');
+  if (anniversaryDate && togetherBig && togetherSub) {
+    document.getElementById('anniversaryInput').value = anniversaryDate;
+    const totalDays = Math.max(0, daysBetween(anniversaryDate, todayISO()));
+    togetherBig.textContent = `${totalDays} giorni`;
+    const nextHundred = (Math.floor(totalDays / 100) + 1) * 100;
+    const missing = nextHundred - totalDays;
+    togetherSub.textContent = `Dal ${formatItalianDate(anniversaryDate)} · Mancano ${missing} gg ai ${nextHundred} giorni`;
+  }
 
-  if (diff > 0) {
-    daysEl.textContent = `-${diff} giorni`;
-    subEl.textContent = `Prossimo incontro: ${formatItalianDate(meetDate)}`;
-  } else if (diff === 0) {
-    daysEl.textContent = 'È oggi!';
-    subEl.textContent = 'Buon incontro a Bari o Benevento ❤️';
-  } else {
-    daysEl.textContent = 'Data passata';
-    subEl.textContent = 'Imposta la prossima data in cui vi rivedrete';
+  // Lista desideri
+  const wishlist = await getAll('wishlist');
+  const wishListEl = document.getElementById('wishlistList');
+  if (wishListEl) {
+    wishListEl.innerHTML = '';
+    for (const w of wishlist) {
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <span style="cursor:pointer; ${w.done ? 'text-decoration:line-through; opacity:0.6;' : ''}">
+          ${w.done ? '✅' : '⬜'} ${w.text}
+        </span>
+        <button type="button" class="delete-btn">Elimina</button>
+      `;
+      li.querySelector('span').addEventListener('click', async () => {
+        w.done = !w.done;
+        await updateItem('wishlist', w);
+        await renderUsSection();
+      });
+      li.querySelector('.delete-btn').addEventListener('click', async () => {
+        await deleteItem('wishlist', w.id);
+        await renderUsSection();
+      });
+      wishListEl.appendChild(li);
+    }
+  }
+
+  // Coupon dell'amore (inizializza 4 coupon default la prima volta)
+  let coupons = await getAll('coupons');
+  const initialized = await getSetting('couponsInitialized', false);
+  if (!initialized && coupons.length === 0) {
+    const defaults = [
+      { title: '💆‍♀️ Massaggio di 20 minuti', used: false },
+      { title: '🎬 Scelta libera del film', used: false },
+      { title: '🥐 Colazione a letto', used: false },
+      { title: '🍝 Cena fuori offerta', used: false }
+    ];
+    for (const c of defaults) {
+      await addItem('coupons', c);
+    }
+    await setSetting('couponsInitialized', true);
+    coupons = await getAll('coupons');
+  }
+
+  const couponsEl = document.getElementById('couponsList');
+  if (couponsEl) {
+    couponsEl.innerHTML = '';
+    for (const cp of coupons) {
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <span style="${cp.used ? 'text-decoration:line-through; opacity:0.6;' : ''}">${cp.title}</span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="btn btn-small use-coupon-btn">${cp.used ? 'Riusa' : 'Riscatta'}</button>
+          <button type="button" class="delete-btn">Elimina</button>
+        </div>
+      `;
+      li.querySelector('.use-coupon-btn').addEventListener('click', async () => {
+        cp.used = !cp.used;
+        await updateItem('coupons', cp);
+        await renderUsSection();
+      });
+      li.querySelector('.delete-btn').addEventListener('click', async () => {
+        await deleteItem('coupons', cp.id);
+        await renderUsSection();
+      });
+      couponsEl.appendChild(li);
+    }
   }
 }
 
@@ -342,14 +471,20 @@ function setupEvents() {
         const startTime = oraInput || nowTimeHHMM();
 
         const cycles = await getAll('cycles');
-        const alreadyStartedToday = cycles.some((c) => c.startDate === today);
+        const alreadyStartedToday = cycles.some((c) => c.startDate === today && !c.endDate);
 
         if (alreadyStartedToday) {
-          showCycleFeedback(`L'inserimento di oggi (${formatItalianDate(today)}) è già salvato.`);
+          showCycleFeedback(`L'inserimento di oggi (${formatItalianDate(today)}) è già attivo.`);
           return;
         }
 
         await addItem('cycles', { startDate: today, startTime, endDate: null, endTime: null });
+
+        const currentStock = await getSetting('ringStock', 3);
+        if (currentStock > 0) {
+          await setSetting('ringStock', currentStock - 1);
+        }
+
         const now = new Date();
         currentCalYear = now.getFullYear();
         currentCalMonth = now.getMonth();
@@ -371,7 +506,10 @@ function setupEvents() {
 
         const cycles = await getAll('cycles');
         const openCycle = [...cycles]
-          .sort((a, b) => b.startDate.localeCompare(a.startDate))
+          .sort((a, b) => {
+            const cmp = b.startDate.localeCompare(a.startDate);
+            return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
+          })
           .find((c) => !c.endDate);
 
         if (!openCycle) {
@@ -392,6 +530,27 @@ function setupEvents() {
   }
 
   document.getElementById('btnEnableNotifs')?.addEventListener('click', requestIphoneNotifications);
+
+  // Scorta anelli
+  document.getElementById('btnStockMinus')?.addEventListener('click', async () => {
+    const stock = await getSetting('ringStock', 3);
+    await setSetting('ringStock', Math.max(0, stock - 1));
+    await renderStockAndSymptoms();
+  });
+
+  document.getElementById('btnStockRefill')?.addEventListener('click', async () => {
+    await setSetting('ringStock', 3);
+    await renderStockAndSymptoms();
+  });
+
+  // Sintomi e umore giornaliero
+  document.querySelectorAll('.mood-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const mood = btn.dataset.mood;
+      await updateItem('symptoms', { date: todayISO(), mood });
+      await renderStockAndSymptoms();
+    });
+  });
 
   document.getElementById('prevMonthBtn')?.addEventListener('click', () => {
     currentCalMonth -= 1;
@@ -453,7 +612,35 @@ function setupEvents() {
     const val = document.getElementById('nextMeetInput').value;
     if (!val) return;
     await setSetting('nextMeetDate', val);
-    await renderCountdownAndNotesSection();
+    await renderUsSection();
+  });
+
+  document.getElementById('anniversaryForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = document.getElementById('anniversaryInput').value;
+    if (!val) return;
+    await setSetting('anniversaryDate', val);
+    await renderUsSection();
+  });
+
+  document.getElementById('wishlistForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('wishlistInput');
+    const text = input.value.trim();
+    if (!text) return;
+    await addItem('wishlist', { text, done: false });
+    input.value = '';
+    await renderUsSection();
+  });
+
+  document.getElementById('couponForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('couponInput');
+    const title = input.value.trim();
+    if (!title) return;
+    await addItem('coupons', { title, used: false });
+    input.value = '';
+    await renderUsSection();
   });
 
   document.getElementById('notesForm')?.addEventListener('submit', async (e) => {
@@ -467,6 +654,51 @@ function setupEvents() {
         feedback.textContent = '';
       }, 2000);
     }
+  });
+
+  // Esporta backup JSON
+  document.getElementById('btnExportBackup')?.addEventListener('click', async () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      cycles: await getAll('cycles'),
+      settings: await getAll('settings'),
+      symptoms: await getAll('symptoms'),
+      wishlist: await getAll('wishlist'),
+      coupons: await getAll('coupons'),
+      memories: (await getAll('memories')).map(({ imageBlob, ...rest }) => rest)
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nostro-spazio-backup-${todayISO()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    const fb = document.getElementById('backupFeedback');
+    if (fb) fb.textContent = 'Backup esportato ✓';
+  });
+
+  // Importa backup JSON
+  document.getElementById('importBackupInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      for (const c of data.cycles || []) await updateItem('cycles', c);
+      for (const s of data.settings || []) await updateItem('settings', s);
+      for (const sym of data.symptoms || []) await updateItem('symptoms', sym);
+      for (const w of data.wishlist || []) await updateItem('wishlist', w);
+      for (const cp of data.coupons || []) await updateItem('coupons', cp);
+
+      await Promise.all([renderCycleSection(), renderMemoriesSection(), renderUsSection()]);
+      const fb = document.getElementById('backupFeedback');
+      if (fb) fb.textContent = 'Backup ripristinato con successo ✓';
+    } catch (_) {
+      const fb = document.getElementById('backupFeedback');
+      if (fb) fb.textContent = 'File backup non valido.';
+    }
+    e.target.value = '';
   });
 }
 
@@ -492,10 +724,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     await Promise.all([
       renderCycleSection(),
       renderMemoriesSection(),
-      renderCountdownAndNotesSection()
+      renderUsSection()
     ]);
   } catch (err) {
     console.error(err);
-    showCycleFeedback('Avviso: controlla che il sito sia aperto tramite server locale (http://localhost:8000) e non come file://.');
+    showCycleFeedback('Avviso: controlla che il sito sia aperto tramite HTTPS o server locale.');
   }
 });
