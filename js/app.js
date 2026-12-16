@@ -1,4 +1,3 @@
-// Sostituisci con lo SHA-256 generato sul Mac del vostro PIN (es. printf "1402" | shasum -a 256)
 const ENGAGEMENT_PIN_HASH = 'incolla_qui_lo_sha256_a_64_caratteri';
 const REMOVAL_AUDIO_PATH = './assets/avviso-rimozione.mp3';
 
@@ -6,6 +5,7 @@ let currentCalYear = new Date().getFullYear();
 let currentCalMonth = new Date().getMonth();
 let latestDayMarkers = {};
 let audioPlayer = null;
+let selectedMoodDraft = '😊 Tutto ok';
 
 function showCycleFeedback(message) {
   const el = document.getElementById('cycleSummary');
@@ -122,6 +122,34 @@ function triggerCycleAlertIfNeeded(prediction) {
   }
 }
 
+function playMoodBoostAnimation(mood) {
+  const stage = document.getElementById('moodBoostBox');
+  const emojiEl = document.getElementById('moodBoostEmoji');
+  const textEl = document.getElementById('moodBoostText');
+  if (!stage || !emojiEl || !textEl) return;
+
+  let emoji = '💖';
+  let tip = `Salvato: ${mood}. Un abbraccio stretto da Bari a Benevento!`;
+
+  if (mood.includes('Stanchezza')) {
+    emoji = '🔋✨';
+    tip = 'Ricarica in corso: oggi rallenta, respira piano e concediti riposo.';
+  } else if (mood.includes('Mal di testa')) {
+    emoji = '🌿💧';
+    tip = 'Pausa calma: acqua, luce morbida e un momento di quiete.';
+  } else if (mood.includes('Crampi')) {
+    emoji = '♨️🌸';
+    tip = 'Calduccio e coccole: un po’ di sollievo e tanta dolcezza.';
+  } else if (mood.includes('top') || mood.includes('ok')) {
+    emoji = '🌟❤️';
+    tip = 'Che bella energia! Goditi questa giornata al massimo.';
+  }
+
+  emojiEl.textContent = emoji;
+  textEl.textContent = tip;
+  stage.classList.remove('hidden');
+}
+
 function setupLockScreen() {
   const lockScreen = document.getElementById('lockScreen');
   const appShell = document.getElementById('appShell');
@@ -141,7 +169,7 @@ function setupLockScreen() {
       lockScreen.classList.add('hidden');
       appShell.classList.remove('hidden');
       pinInput.value = '';
-      renderCycleSection();
+      await Promise.all([renderCycleSection(), renderMemoriesSection(), renderUsSection()]);
     } else {
       pinError.textContent = 'Mmm no, riprova con la nostra data di fidanzamento ❤️';
       pinInput.select();
@@ -195,16 +223,34 @@ function renderCalendar(dayMarkers = {}) {
   }
 }
 
-async function renderStockAndSymptoms() {
+async function renderStockAndSymptoms(cycles = []) {
   const stock = await getSetting('ringStock', 3);
-  const stockEl = document.getElementById('ringStockStatus');
-  if (stockEl) {
+  const stockBox = document.getElementById('ringStockSavedBox');
+  const manualStockInput = document.getElementById('stockManualInput');
+  if (manualStockInput && document.activeElement !== manualStockInput) {
+    manualStockInput.value = stock;
+  }
+
+  const latestCycle = [...cycles].sort((a, b) => {
+    const cmp = b.startDate.localeCompare(a.startDate);
+    return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
+  })[0];
+
+  let cycleRangeInfo = '';
+  if (latestCycle) {
+    const plannedEnd = latestCycle.endDate || addDaysISO(latestCycle.startDate, 21);
+    const startOra = latestCycle.startTime ? ` (${latestCycle.startTime})` : '';
+    const endOra = latestCycle.endTime ? ` (${latestCycle.endTime})` : '';
+    cycleRangeInfo = `<br><small class="muted">Ultimo ciclo: dal ${formatItalianDate(latestCycle.startDate)}${startOra} al ${formatItalianDate(plannedEnd)}${endOra}</small>`;
+  }
+
+  if (stockBox) {
     if (stock <= 0) {
-      stockEl.textContent = 'Anelli rimasti in scatola: 0 — Ricordati di comprare una nuova confezione!';
+      stockBox.innerHTML = `<strong>Anelli in scatola: 0</strong> — Ricordati di aggiungere una nuova scatola!${cycleRangeInfo}`;
     } else if (stock === 1) {
-      stockEl.textContent = 'Anelli rimasti in scatola: 1 (ultimo anello disponibile)';
+      stockBox.innerHTML = `<strong>Anelli in scatola: 1</strong> (ultimo anello disponibile)${cycleRangeInfo}`;
     } else {
-      stockEl.textContent = `Anelli rimasti in scatola: ${stock}`;
+      stockBox.innerHTML = `<strong>Anelli in scatola: ${stock}</strong>${cycleRangeInfo}`;
     }
   }
 
@@ -213,7 +259,8 @@ async function renderStockAndSymptoms() {
   const todayEntry = symptoms.find((s) => s.date === today);
 
   document.querySelectorAll('.mood-btn').forEach((btn) => {
-    if (todayEntry && btn.dataset.mood === todayEntry.mood) {
+    const activeMood = todayEntry ? todayEntry.mood : selectedMoodDraft;
+    if (btn.dataset.mood === activeMood) {
       btn.classList.remove('btn-secondary');
       btn.classList.add('btn-primary');
     } else {
@@ -221,6 +268,13 @@ async function renderStockAndSymptoms() {
       btn.classList.add('btn-secondary');
     }
   });
+
+  const moodSavedBox = document.getElementById('moodSavedBox');
+  if (moodSavedBox) {
+    moodSavedBox.textContent = todayEntry
+      ? `Umore salvato per oggi (${formatItalianDate(today)}): ${todayEntry.mood}`
+      : 'Nessun umore salvato oggi. Scegli o scrivi come ti senti e premi "Salva umore".';
+  }
 
   const symList = document.getElementById('symptomsHistoryList');
   if (!symList) return;
@@ -238,7 +292,7 @@ async function renderStockAndSymptoms() {
     `;
     li.querySelector('.delete-btn').addEventListener('click', async () => {
       await deleteItem('symptoms', s.date);
-      await renderStockAndSymptoms();
+      await renderStockAndSymptoms(cycles);
     });
     symList.appendChild(li);
   }
@@ -258,7 +312,7 @@ async function renderCycleSection() {
 
   renderCalendar(latestDayMarkers);
   syncNotificationButtonState();
-  await renderStockAndSymptoms();
+  await renderStockAndSymptoms(cycles);
 
   const lockScreen = document.getElementById('lockScreen');
   if (!lockScreen || lockScreen.classList.contains('hidden')) {
@@ -274,7 +328,7 @@ async function renderCycleSection() {
     const startOra = c.startTime ? ` (${c.startTime})` : '';
     const fineText = c.endDate
       ? ` → tolto ${formatItalianDate(c.endDate)}${c.endTime ? ` (${c.endTime})` : ''}`
-      : ' (in corso)';
+      : ` → fine prevista ${formatItalianDate(addDaysISO(c.startDate, 21))}`;
 
     li.innerHTML = `
       <span><strong>${formatItalianDate(c.startDate)}</strong>${startOra}${fineText}</span>
@@ -359,9 +413,11 @@ async function renderUsSection() {
     }
   }
 
-  // Contatore Insieme da + traguardi
+  // Insieme da + riepilogo salvato nel div sotto
   const togetherBig = document.getElementById('togetherDaysBig');
   const togetherSub = document.getElementById('togetherMilestoneSub');
+  const togetherSavedBox = document.getElementById('togetherSavedBox');
+
   if (anniversaryDate && togetherBig && togetherSub) {
     document.getElementById('anniversaryInput').value = anniversaryDate;
     const totalDays = Math.max(0, daysBetween(anniversaryDate, todayISO()));
@@ -369,11 +425,17 @@ async function renderUsSection() {
     const nextHundred = (Math.floor(totalDays / 100) + 1) * 100;
     const missing = nextHundred - totalDays;
     togetherSub.textContent = `Dal ${formatItalianDate(anniversaryDate)} · Mancano ${missing} gg ai ${nextHundred} giorni`;
+    if (togetherSavedBox) {
+      togetherSavedBox.innerHTML = `<strong>Salvato:</strong> Insieme dal <strong>${formatItalianDate(anniversaryDate)}</strong> (${totalDays} giorni · prossimo traguardo a ${nextHundred} giorni).`;
+    }
+  } else if (togetherSavedBox) {
+    togetherSavedBox.textContent = 'Nessuna data di inizio salvata.';
   }
 
-  // Lista desideri
+  // Lista desideri + riepilogo salvato nel div sotto
   const wishlist = await getAll('wishlist');
   const wishListEl = document.getElementById('wishlistList');
+  const wishSavedBox = document.getElementById('wishlistSavedBox');
   if (wishListEl) {
     wishListEl.innerHTML = '';
     for (const w of wishlist) {
@@ -396,8 +458,12 @@ async function renderUsSection() {
       wishListEl.appendChild(li);
     }
   }
+  if (wishSavedBox) {
+    const doneCount = wishlist.filter((x) => x.done).length;
+    wishSavedBox.innerHTML = `<strong>Salvati:</strong> ${wishlist.length} idee totali (${doneCount} completate).`;
+  }
 
-  // Coupon dell'amore (inizializza 4 coupon default la prima volta)
+  // Coupon dell'amore + riepilogo salvato nel div sotto
   let coupons = await getAll('coupons');
   const initialized = await getSetting('couponsInitialized', false);
   if (!initialized && coupons.length === 0) {
@@ -415,6 +481,7 @@ async function renderUsSection() {
   }
 
   const couponsEl = document.getElementById('couponsList');
+  const couponsSavedBox = document.getElementById('couponsSavedBox');
   if (couponsEl) {
     couponsEl.innerHTML = '';
     for (const cp of coupons) {
@@ -437,6 +504,10 @@ async function renderUsSection() {
       });
       couponsEl.appendChild(li);
     }
+  }
+  if (couponsSavedBox) {
+    const availableCount = coupons.filter((x) => !x.used).length;
+    couponsSavedBox.innerHTML = `<strong>Salvati:</strong> ${coupons.length} coupon (${availableCount} disponibili da riscattare).`;
   }
 }
 
@@ -469,6 +540,7 @@ function setupEvents() {
         const today = todayISO();
         const oraInput = document.getElementById('actionTimeInput')?.value;
         const startTime = oraInput || nowTimeHHMM();
+        const plannedEndDate = addDaysISO(today, 21);
 
         const cycles = await getAll('cycles');
         const alreadyStartedToday = cycles.some((c) => c.startDate === today && !c.endDate);
@@ -478,18 +550,25 @@ function setupEvents() {
           return;
         }
 
-        await addItem('cycles', { startDate: today, startTime, endDate: null, endTime: null });
+        await addItem('cycles', {
+          startDate: today,
+          startTime,
+          endDate: null,
+          endTime: null,
+          plannedEndDate
+        });
 
         const currentStock = await getSetting('ringStock', 3);
-        if (currentStock > 0) {
-          await setSetting('ringStock', currentStock - 1);
-        }
+        const nextStock = Math.max(0, currentStock - 1);
+        await setSetting('ringStock', nextStock);
 
         const now = new Date();
         currentCalYear = now.getFullYear();
         currentCalMonth = now.getMonth();
         await renderCycleSection();
-        showCycleFeedback(`Anello segnato oggi (${formatItalianDate(today)}) alle ${startTime}: inizia il ciclo di 21 giorni.`);
+        showCycleFeedback(
+          `Messo il ${formatItalianDate(today)} alle ${startTime} (fine prevista ${formatItalianDate(plannedEndDate)}). Anelli rimasti in scatola: ${nextStock}.`
+        );
       } catch (err) {
         console.error(err);
         showCycleFeedback('Errore nel salvataggio. Riprova.');
@@ -521,7 +600,7 @@ function setupEvents() {
         openCycle.endTime = endTime;
         await updateItem('cycles', openCycle);
         await renderCycleSection();
-        showCycleFeedback(`Anello tolto il ${formatItalianDate(openCycle.endDate)} alle ${endTime}: partono i 7 giorni di pausa.`);
+        showCycleFeedback(`Tolto il ${formatItalianDate(openCycle.endDate)} alle ${endTime}: partono i 7 giorni di pausa.`);
       } catch (err) {
         console.error(err);
         showCycleFeedback('Errore nell’aggiornamento.');
@@ -531,25 +610,50 @@ function setupEvents() {
 
   document.getElementById('btnEnableNotifs')?.addEventListener('click', requestIphoneNotifications);
 
-  // Scorta anelli
+  // Scorta anelli: manuale, -1, nuova scatola
+  document.getElementById('stockManualForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = Number(document.getElementById('stockManualInput')?.value);
+    if (Number.isNaN(raw)) return;
+    await setSetting('ringStock', Math.max(0, Math.floor(raw)));
+    const cycles = await getAll('cycles');
+    await renderStockAndSymptoms(cycles);
+  });
+
   document.getElementById('btnStockMinus')?.addEventListener('click', async () => {
     const stock = await getSetting('ringStock', 3);
     await setSetting('ringStock', Math.max(0, stock - 1));
-    await renderStockAndSymptoms();
+    const cycles = await getAll('cycles');
+    await renderStockAndSymptoms(cycles);
   });
 
   document.getElementById('btnStockRefill')?.addEventListener('click', async () => {
     await setSetting('ringStock', 3);
-    await renderStockAndSymptoms();
+    const cycles = await getAll('cycles');
+    await renderStockAndSymptoms(cycles);
   });
 
-  // Sintomi e umore giornaliero
+  // Umore: selezione rapida + salvataggio con animazione
   document.querySelectorAll('.mood-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const mood = btn.dataset.mood;
-      await updateItem('symptoms', { date: todayISO(), mood });
-      await renderStockAndSymptoms();
+      selectedMoodDraft = btn.dataset.mood;
+      const cycles = await getAll('cycles');
+      await renderStockAndSymptoms(cycles);
     });
+  });
+
+  document.getElementById('btnSaveMood')?.addEventListener('click', async () => {
+    const customText = document.getElementById('customMoodInput')?.value.trim();
+    const moodToSave = customText || selectedMoodDraft;
+    if (!moodToSave) return;
+
+    await updateItem('symptoms', { date: todayISO(), mood: moodToSave });
+    if (customText) {
+      document.getElementById('customMoodInput').value = '';
+    }
+    const cycles = await getAll('cycles');
+    await renderStockAndSymptoms(cycles);
+    playMoodBoostAnimation(moodToSave);
   });
 
   document.getElementById('prevMonthBtn')?.addEventListener('click', () => {
