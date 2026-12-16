@@ -11,6 +11,41 @@
   <link rel="apple-touch-icon" href="assets/copertina.jpg" />
   <link rel="stylesheet" href="css/style.css" />
   <title>Nostro Spazio</title>
+  <style>
+    .saved-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+    .mood-boost-stage {
+      position: relative;
+      overflow: hidden;
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #ffe9f0 0%, #fff8fa 100%);
+      border: 1px solid var(--border);
+      text-align: center;
+      min-height: 78px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .mood-float-emoji {
+      font-size: 1.8rem;
+      display: inline-block;
+      animation: moodBounce 1.1s ease-in-out infinite;
+    }
+    @keyframes moodBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-7px) scale(1.12); }
+    }
+  </style>
 </head>
 <body>
   <!-- SCHERMATA INIZIALE + BLOCCO PIN -->
@@ -90,16 +125,20 @@
         <!-- SCORTA ANELLI -->
         <div class="card">
           <h2>Scorta confezione</h2>
-          <p id="ringStockStatus" class="muted" style="margin-top: 0;">Anelli rimasti in scatola: —</p>
+          <form id="stockManualForm" class="inline-form" style="margin-bottom: 10px;">
+            <input type="number" id="stockManualInput" min="0" max="99" placeholder="Quantità in scatola" />
+            <button type="submit" class="btn btn-small">Salva quantità</button>
+          </form>
           <div class="actions-row">
             <button type="button" id="btnStockMinus" class="btn btn-secondary">−1 Usato</button>
             <button type="button" id="btnStockRefill" class="btn btn-small">Nuova scatola (+3)</button>
           </div>
+          <div id="ringStockSavedBox" class="saved-box">Anelli rimasti in scatola: —</div>
         </div>
 
-        <!-- SINTOMI E UMORE DI OGGI -->
+        <!-- UMORE E ANIMAZIONE DI RILANCIO -->
         <div class="card">
-          <h2>Come ti senti oggi?</h2>
+          <h2>Umore di oggi</h2>
           <div class="actions-row" id="moodButtonsRow">
             <button type="button" class="btn btn-secondary mood-btn" data-mood="😊 Tutto ok">😊 Tutto ok</button>
             <button type="button" class="btn btn-secondary mood-btn" data-mood="😴 Stanchezza">😴 Stanchezza</button>
@@ -107,6 +146,17 @@
             <button type="button" class="btn btn-secondary mood-btn" data-mood="😣 Crampi">😣 Crampi</button>
             <button type="button" class="btn btn-secondary mood-btn" data-mood="🥰 Umore top">🥰 Umore top</button>
           </div>
+          <div class="inline-form" style="margin-top: 10px;">
+            <input type="text" id="customMoodInput" placeholder="Oppure scrivi come ti senti..." />
+            <button type="button" id="btnSaveMood" class="btn btn-small">Salva umore</button>
+          </div>
+
+          <div id="moodBoostBox" class="mood-boost-stage hidden" aria-live="polite">
+            <div id="moodBoostEmoji" class="mood-float-emoji">💖</div>
+            <div id="moodBoostText" style="font-weight: 700;"></div>
+          </div>
+
+          <div id="moodSavedBox" class="saved-box">Nessun umore salvato oggi.</div>
           <ul id="symptomsHistoryList" class="list"></ul>
         </div>
 
@@ -184,6 +234,7 @@
             <input type="date" id="anniversaryInput" required />
             <button type="submit" class="btn btn-small">Salva</button>
           </form>
+          <div id="togetherSavedBox" class="saved-box">Nessuna data di inizio salvata.</div>
         </div>
 
         <!-- LISTA DESIDERI INSIEME -->
@@ -194,6 +245,7 @@
             <button type="submit" class="btn btn-small">Aggiungi</button>
           </form>
           <ul id="wishlistList" class="list"></ul>
+          <div id="wishlistSavedBox" class="saved-box">Nessuna idea salvata ancora.</div>
         </div>
 
         <!-- COUPON DELL'AMORE -->
@@ -204,6 +256,7 @@
             <button type="submit" class="btn btn-small">Crea</button>
           </form>
           <ul id="couponsList" class="list"></ul>
+          <div id="couponsSavedBox" class="saved-box">Coupon salvati: 0</div>
         </div>
 
         <!-- NOTE CONDIVISE -->
