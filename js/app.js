@@ -1,4 +1,4 @@
-const ENGAGEMENT_PIN_HASH = 'incolla_qui_lo_sha256_a_64_caratteri';
+const ENGAGEMENT_PIN_HASH = 'ae01d2bd4413b8769f0aed2f0ef91453308bed46568c3820f83aaa4be8f1488f';
 const REMOVAL_AUDIO_PATH = './assets/avviso-rimozione.mp3';
 
 let currentCalYear = new Date().getFullYear();
