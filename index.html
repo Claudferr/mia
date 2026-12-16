@@ -23,11 +23,11 @@
           alt="Noi due"
           onerror="this.style.display='none'; document.getElementById('lockFallback').style.display='flex';"
         />
-        <div id="lockFallback" class="lock-fallback">🩶</div>
+        <div id="lockFallback" class="lock-fallback">❤️</div>
       </div>
 
-      <p class="label">Il tuo angolo privato</p>
-      <h1 class="lock-title">Mogliettina Benvenuta</h1>
+      <p class="label">Il nostro angolo privato</p>
+      <h1 class="lock-title">Ciao amore</h1>
       <p class="muted lock-sub">Inserisci la nostra data di fidanzamento per entrare</p>
 
       <form id="pinForm" class="stack-form">
@@ -53,7 +53,7 @@
     </header>
 
     <main class="app-main">
-      <!-- TAB 1: ANELLO (21 SI / 7 NO) -->
+      <!-- TAB 1: ANELLO -->
       <section id="view-cycle" class="tab-view active">
         <div class="card hero-card">
           <div id="currentPhaseBadge" class="phase-badge">Nessun anello registrato</div>
@@ -85,6 +85,29 @@
             <strong id="ovulationDate">—</strong>
             <small id="fertileWindow" class="muted">Pausa di 7 giorni senza anello</small>
           </div>
+        </div>
+
+        <!-- SCORTA ANELLI -->
+        <div class="card">
+          <h2>Scorta confezione</h2>
+          <p id="ringStockStatus" class="muted" style="margin-top: 0;">Anelli rimasti in scatola: —</p>
+          <div class="actions-row">
+            <button type="button" id="btnStockMinus" class="btn btn-secondary">−1 Usato</button>
+            <button type="button" id="btnStockRefill" class="btn btn-small">Nuova scatola (+3)</button>
+          </div>
+        </div>
+
+        <!-- SINTOMI E UMORE DI OGGI -->
+        <div class="card">
+          <h2>Come ti senti oggi?</h2>
+          <div class="actions-row" id="moodButtonsRow">
+            <button type="button" class="btn btn-secondary mood-btn" data-mood="😊 Tutto ok">😊 Tutto ok</button>
+            <button type="button" class="btn btn-secondary mood-btn" data-mood="😴 Stanchezza">😴 Stanchezza</button>
+            <button type="button" class="btn btn-secondary mood-btn" data-mood="🤕 Mal di testa">🤕 Mal di testa</button>
+            <button type="button" class="btn btn-secondary mood-btn" data-mood="😣 Crampi">😣 Crampi</button>
+            <button type="button" class="btn btn-secondary mood-btn" data-mood="🥰 Umore top">🥰 Umore top</button>
+          </div>
+          <ul id="symptomsHistoryList" class="list"></ul>
         </div>
 
         <div class="card calendar-card">
@@ -143,28 +166,74 @@
       <!-- TAB 3: NOI -->
       <section id="view-us" class="tab-view">
         <div class="card hero-card">
-          <p class="label">Gravina ↔ Pago</p>
+          <p class="label">Bari ↔ Benevento</p>
           <div id="countdownDays" class="big-date">Imposta data</div>
-          <p id="countdownSub" class="muted">Scegli il giorno in cui mi rivedrai rompi palle🩶</p>
+          <p id="countdownSub" class="muted">Scegli il giorno in cui vi rivedete</p>
           <form id="meetDateForm" class="inline-form">
             <input type="date" id="nextMeetInput" required />
             <button type="submit" class="btn btn-small">Salva</button>
           </form>
         </div>
 
+        <!-- INSIEME DA + TRAGUARDI -->
+        <div class="card hero-card">
+          <p class="label">Insieme da</p>
+          <div id="togetherDaysBig" class="big-date">Imposta inizio</div>
+          <p id="togetherMilestoneSub" class="muted">Inserisci la vostra data di fidanzamento</p>
+          <form id="anniversaryForm" class="inline-form">
+            <input type="date" id="anniversaryInput" required />
+            <button type="submit" class="btn btn-small">Salva</button>
+          </form>
+        </div>
+
+        <!-- LISTA DESIDERI INSIEME -->
+        <div class="card">
+          <h2>Cose da fare insieme</h2>
+          <form id="wishlistForm" class="inline-form">
+            <input type="text" id="wishlistInput" placeholder="Es. Cena sul lungomare a Bari..." required />
+            <button type="submit" class="btn btn-small">Aggiungi</button>
+          </form>
+          <ul id="wishlistList" class="list"></ul>
+        </div>
+
+        <!-- COUPON DELL'AMORE -->
+        <div class="card">
+          <h2>Coupon dell'amore</h2>
+          <form id="couponForm" class="inline-form">
+            <input type="text" id="couponInput" placeholder="Nuovo coupon (es. Colazione a letto)" required />
+            <button type="submit" class="btn btn-small">Crea</button>
+          </form>
+          <ul id="couponsList" class="list"></ul>
+        </div>
+
+        <!-- NOTE CONDIVISE -->
         <div class="card">
           <h2>Note</h2>
           <form id="notesForm" class="stack-form">
-            <textarea id="sharedNotesInput" rows="4" placeholder="Scrivi qui le tue note..."></textarea>
+            <textarea id="sharedNotesInput" rows="4" placeholder="Scrivi qui le vostre note..."></textarea>
             <button type="submit" class="btn btn-secondary">Salva note</button>
             <p id="notesSavedFeedback" class="muted" style="margin: 0;"></p>
           </form>
         </div>
 
+        <!-- BACKUP E RIPRISTINO JSON -->
+        <div class="card">
+          <h2>Backup dati iPhone</h2>
+          <p class="muted" style="margin-top: 0;">Esporta una copia di sicurezza dei vostri dati o ripristinala.</p>
+          <div class="actions-row">
+            <button type="button" id="btnExportBackup" class="btn btn-secondary">Esporta backup (.json)</button>
+            <label class="btn btn-small" style="display:inline-flex; align-items:center;">
+              Importa backup
+              <input type="file" id="importBackupInput" accept="application/json,.json" class="hidden" />
+            </label>
+          </div>
+          <p id="backupFeedback" class="muted" style="margin: 8px 0 0;"></p>
+        </div>
+
         <div class="card">
           <h2>Dedica per te</h2>
           <p id="loveLetter" class="letter-text">
-            Questa app ricorda il valore che hai. Sei la mia favola, la mia rosa, sei importantissima. Sei la mia principessa cuore mio. Ti amo all'infinito🩶.
+            Questa app vive sul tuo telefono, in locale, senza passare da nessuno. È il nostro angolo privato per tenere traccia di tutto ciò che conta.
           </p>
         </div>
       </section>
