@@ -7,6 +7,15 @@ let latestDayMarkers = {};
 let audioPlayer = null;
 let selectedMoodDraft = '😊 Tutto ok';
 
+function applyMoodButtonsVisualState(activeMood) {
+  document.querySelectorAll('.mood-btn').forEach((btn) => {
+    btn.disabled = false;
+    const isMatch = btn.dataset.mood === activeMood;
+    btn.classList.toggle('btn-primary', isMatch);
+    btn.classList.toggle('btn-secondary', !isMatch);
+  });
+}
+
 function showCycleFeedback(message) {
   const el = document.getElementById('cycleSummary');
   if (!el) return;
@@ -129,8 +138,8 @@ function playMoodBoostAnimation(mood) {
   const textEl = document.getElementById('moodBoostText');
   if (!stage || !emojiEl || !textEl) return;
 
-  let emoji = '🩶';
-  let tip = `Salvato: ${mood}. Ricordati che finirà preso Patatina!`;
+  let emoji = '💖';
+  let tip = `Salvato: ${mood}. Stai tranquilla che passerà presto patatina!`;
 
   if (mood.includes('Stanchezza')) {
     emoji = '🔋✨';
@@ -280,19 +289,8 @@ async function renderStockAndSymptoms(cycles = [], prediction = null) {
   const today = todayISO();
   const todayEntry = symptoms.find((s) => s.date === today);
 
-  document.querySelectorAll('.mood-btn').forEach((btn) => {
-    btn.disabled = false;
-    const isSelected =
-      (todayEntry && btn.dataset.mood === todayEntry.mood) ||
-      (!todayEntry && btn.dataset.mood === selectedMoodDraft);
-    if (isSelected) {
-      btn.classList.remove('btn-secondary');
-      btn.classList.add('btn-primary');
-    } else {
-      btn.classList.remove('btn-primary');
-      btn.classList.add('btn-secondary');
-    }
-  });
+  const moodToHighlight = selectedMoodDraft || (todayEntry ? todayEntry.mood : '');
+  applyMoodButtonsVisualState(moodToHighlight);
 
   const customMoodInput = document.getElementById('customMoodInput');
   if (customMoodInput) {
@@ -338,6 +336,11 @@ async function renderCycleSection() {
     return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
   })[0];
 
+  const firstTagEl = document.getElementById('firstPhaseTag');
+  const secondTagEl = document.getElementById('secondPhaseTag');
+
+  let firstTag = 'Rimozione (21 gg)';
+  let secondTag = 'Pausa 7 gg';
   let preText = prediction.preCycleText;
   let ovText = prediction.ovulationText;
   let fertileText = prediction.fertileText;
@@ -346,17 +349,24 @@ async function renderCycleSection() {
     if (!latestCycle.endDate) {
       const removalDate = addDaysISO(latestCycle.startDate, 21);
       const pauseEnd = addDaysISO(removalDate, 7);
+      firstTag = 'Rimozione';
+      secondTag = 'Pausa 7 gg';
       preText = `Togliere il ${formatItalianDate(removalDate)}`;
       ovText = `${formatItalianDate(removalDate)} → ${formatItalianDate(pauseEnd)}`;
       fertileText = `7 giorni di pausa dopo il ${formatItalianDate(removalDate)}`;
     } else {
       const pauseStart = latestCycle.endDate;
       const pauseEnd = addDaysISO(pauseStart, 7);
-      preText = `Tolto il ${formatItalianDate(pauseStart)}`;
-      ovText = `${formatItalianDate(pauseStart)} → ${formatItalianDate(pauseEnd)}`;
-      fertileText = `Rimettere entro/il ${formatItalianDate(pauseEnd)}`;
+      firstTag = 'Pausa';
+      secondTag = 'Rimetterlo';
+      preText = `Dal ${formatItalianDate(pauseStart)}`;
+      ovText = formatItalianDate(pauseEnd);
+      fertileText = `Pausa dal ${formatItalianDate(pauseStart)} al ${formatItalianDate(pauseEnd)}`;
     }
   }
+
+  if (firstTagEl) firstTagEl.textContent = firstTag;
+  if (secondTagEl) secondTagEl.textContent = secondTag;
 
   document.getElementById('currentPhaseBadge').textContent = prediction.currentBadge;
   document.getElementById('nextPeriodDate').textContent = prediction.nextActionLabel;
@@ -696,9 +706,9 @@ function setupEvents() {
     btn.disabled = false;
     btn.addEventListener('click', async () => {
       selectedMoodDraft = btn.dataset.mood;
-      const cycles = await getAll('cycles');
-      const prediction = calculateCyclePrediction(cycles);
-      await renderStockAndSymptoms(cycles, prediction);
+      applyMoodButtonsVisualState(selectedMoodDraft);
+      const customInput = document.getElementById('customMoodInput');
+      if (customInput) customInput.value = '';
     });
   });
 
@@ -708,6 +718,7 @@ function setupEvents() {
     const moodToSave = customText || selectedMoodDraft;
     if (!moodToSave) return;
 
+    selectedMoodDraft = moodToSave;
     await updateItem('symptoms', { date: todayISO(), mood: moodToSave });
     if (customInput) {
       customInput.value = '';
@@ -716,6 +727,7 @@ function setupEvents() {
     const cycles = await getAll('cycles');
     const prediction = calculateCyclePrediction(cycles);
     await renderStockAndSymptoms(cycles, prediction);
+    applyMoodButtonsVisualState(moodToSave);
     playMoodBoostAnimation(moodToSave);
   });
 
