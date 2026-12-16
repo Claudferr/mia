@@ -33,6 +33,50 @@ function playRemovalAudio() {
   } catch (_) {}
 }
 
+async function sendSystemNotification(title, body, tag = 'nostro-spazio-alert') {
+  if (!('Notification' in window)) {
+    showCycleFeedback(`${body} (Notifiche non supportate qui: su iPhone usa il sito aggiunto alla Schermata Home).`);
+    return false;
+  }
+
+  if (Notification.permission === 'default') {
+    const res = await Notification.requestPermission();
+    syncNotificationButtonState();
+    if (res !== 'granted') return false;
+  }
+
+  if (Notification.permission !== 'granted') {
+    return false;
+  }
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, {
+          body,
+          icon: './assets/copertina.jpg',
+          badge: './assets/copertina.jpg',
+          tag,
+          renotify: true
+        });
+        return true;
+      }
+    }
+  } catch (_) {}
+
+  try {
+    new Notification(title, {
+      body,
+      icon: './assets/copertina.jpg',
+      tag
+    });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function compressImage(file, maxSide = 1200, quality = 0.8) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -81,7 +125,7 @@ function syncNotificationButtonState() {
   if (!btn || !('Notification' in window)) return;
 
   if (Notification.permission === 'granted') {
-    btn.textContent = 'Notifiche attive ✓ (Prova audio)';
+    btn.textContent = 'Notifiche attive ✓ (Prova notifica e audio)';
   } else if (Notification.permission === 'denied') {
     btn.textContent = 'Notifiche bloccate in Impostazioni';
   } else {
@@ -97,7 +141,12 @@ async function requestIphoneNotifications() {
 
   if (Notification.permission === 'granted') {
     playRemovalAudio();
-    showCycleFeedback('Notifiche già attive! Riprodotto il tuo audio di promemoria.');
+    await sendSystemNotification(
+      'Promemoria Anello',
+      'Notifiche e audio funzionano correttamente.',
+      'ring-test-notif'
+    );
+    showCycleFeedback('Notifiche attive! Inviata notifica di prova e riprodotto l’audio.');
     syncNotificationButtonState();
     return;
   }
@@ -107,29 +156,62 @@ async function requestIphoneNotifications() {
 
   if (permission === 'granted') {
     playRemovalAudio();
-    showCycleFeedback('Notifiche attivate! Riceverai l’avviso 2 giorni prima e il giorno della rimozione.');
+    await sendSystemNotification(
+      'Promemoria Anello',
+      'Riceverai avvisi quando va tolto e quando va rimesso.',
+      'ring-enabled-notif'
+    );
+    showCycleFeedback('Notifiche attivate! Riceverai l’avviso sia per toglierlo sia per rimetterlo.');
   } else if (permission === 'denied') {
     showCycleFeedback('Le notifiche risultano disattivate per il sito: puoi abilitarle dalle Impostazioni del telefono.');
   }
 }
 
-function triggerCycleAlertIfNeeded(prediction) {
-  if (!prediction || !prediction.audioTrigger) return;
-
+async function triggerCycleAlertIfNeeded(cycles = [], prediction = null) {
   const today = todayISO();
-  const alertKey = `ring_alert_${today}_${prediction.audioTrigger}`;
+  const latestCycle = [...cycles].sort((a, b) => {
+    const cmp = b.startDate.localeCompare(a.startDate);
+    return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
+  })[0];
+
+  let alertType = null;
+  let alertBody = '';
+
+  if (latestCycle) {
+    if (!latestCycle.endDate) {
+      const removalDate = addDaysISO(latestCycle.startDate, 21);
+      if (today >= removalDate) {
+        alertType = 'remove_ring';
+        alertBody = `Oggi (${formatItalianDate(today)}) è il giorno per togliere l’anello (inizio: ${formatItalianDate(latestCycle.startDate)}).`;
+      }
+    } else {
+      const pauseEndDate = addDaysISO(latestCycle.endDate, 7);
+      if (today >= pauseEndDate) {
+        alertType = 'insert_ring';
+        alertBody = `Oggi (${formatItalianDate(today)}) termina la pausa di 7 giorni: è il momento di rimettere l’anello.`;
+      }
+    }
+  }
+
+  if (!alertType && prediction && prediction.audioTrigger) {
+    alertType = prediction.audioTrigger;
+    alertBody = prediction.alertMessage || prediction.summary || 'Promemoria anello.';
+  }
+
+  if (!alertType) return;
+
+  const alertKey = `ring_alert_${today}_${alertType}`;
   if (sessionStorage.getItem(alertKey)) return;
   sessionStorage.setItem(alertKey, '1');
 
   playRemovalAudio();
+  showCycleFeedback(alertBody);
 
-  if ('Notification' in window && Notification.permission === 'granted' && prediction.alertMessage) {
-    try {
-      new Notification('Promemoria Anello', {
-        body: prediction.alertMessage
-      });
-    } catch (_) {}
-  }
+  const title = alertType === 'insert_ring'
+    ? 'Promemoria: rimetti l’anello'
+    : 'Promemoria: togli l’anello';
+
+  await sendSystemNotification(title, alertBody, `ring-${alertType}-${today}`);
 }
 
 function playMoodBoostAnimation(mood) {
@@ -138,8 +220,8 @@ function playMoodBoostAnimation(mood) {
   const textEl = document.getElementById('moodBoostText');
   if (!stage || !emojiEl || !textEl) return;
 
-  let emoji = '💖';
-  let tip = `Salvato: ${mood}. Stai tranquilla che passerà presto patatina!`;
+  let emoji = '🩶';
+  let tip = `Salvato: ${mood}. Stai tranquilla passerà patatina!`;
 
   if (mood.includes('Stanchezza')) {
     emoji = '🔋✨';
@@ -386,7 +468,7 @@ async function renderCycleSection() {
 
   const lockScreen = document.getElementById('lockScreen');
   if (!lockScreen || lockScreen.classList.contains('hidden')) {
-    triggerCycleAlertIfNeeded(prediction);
+    await triggerCycleAlertIfNeeded(cycles, prediction);
   }
 
   const listEl = document.getElementById('cycleHistoryList');
