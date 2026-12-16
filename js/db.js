@@ -1,27 +1,29 @@
 const DB_NAME = 'NostroSpazioDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 function openDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
 
-    req.onupgradeneeded = (event) => {
-      const db = event.target.result;
-
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
       if (!db.objectStoreNames.contains('cycles')) {
         db.createObjectStore('cycles', { keyPath: 'id', autoIncrement: true });
       }
       if (!db.objectStoreNames.contains('memories')) {
-        const memStore = db.createObjectStore('memories', { keyPath: 'id', autoIncrement: true });
-        memStore.add({
-          title: 'Il nostro inizio',
-          date: new Date().toISOString().slice(0, 10),
-          caption: 'Puoi aggiungere qui tutte le nostre foto e i nostri momenti speciali.',
-          imageBlob: null
-        });
+        db.createObjectStore('memories', { keyPath: 'id', autoIncrement: true });
       }
       if (!db.objectStoreNames.contains('settings')) {
         db.createObjectStore('settings', { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains('symptoms')) {
+        db.createObjectStore('symptoms', { keyPath: 'date' });
+      }
+      if (!db.objectStoreNames.contains('wishlist')) {
+        db.createObjectStore('wishlist', { keyPath: 'id', autoIncrement: true });
+      }
+      if (!db.objectStoreNames.contains('coupons')) {
+        db.createObjectStore('coupons', { keyPath: 'id', autoIncrement: true });
       }
     };
 
@@ -35,7 +37,7 @@ async function getAll(storeName) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readonly');
     const req = tx.objectStore(storeName).getAll();
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => resolve(req.result || []);
     req.onerror = () => reject(req.error);
   });
 }
@@ -60,11 +62,11 @@ async function updateItem(storeName, item) {
   });
 }
 
-async function deleteItem(storeName, id) {
+async function deleteItem(storeName, key) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite');
-    const req = tx.objectStore(storeName).delete(id);
+    const req = tx.objectStore(storeName).delete(key);
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error);
   });
@@ -78,6 +80,10 @@ async function getSetting(key, fallback = null) {
     req.onsuccess = () => resolve(req.result ? req.result.value : fallback);
     req.onerror = () => reject(req.error);
   });
+}
+
+async function setSetting(key, value) {
+  return updateItem('settings', { key, value });
 }
 
 async function setSetting(key, value) {
