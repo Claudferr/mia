@@ -414,10 +414,14 @@ async function renderCycleSection() {
   const prediction = calculateCyclePrediction(cycles);
   latestDayMarkers = prediction.dayMarkers || {};
 
-  const latestCycle = [...cycles].sort((a, b) => {
+    const latestCycle = [...cycles].sort((a, b) => {
     const cmp = b.startDate.localeCompare(a.startDate);
-    return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
+    if (cmp !== 0) return cmp;
+    if (!a.endDate && b.endDate) return -1;
+    if (a.endDate && !b.endDate) return 1;
+    return (b.id || 0) - (a.id || 0);
   })[0];
+
 
     const customStartInput = document.getElementById('customStartDateInput');
   if (customStartInput && document.activeElement !== customStartInput) {
@@ -764,7 +768,7 @@ function setupEvents() {
   });
 
 
-  if (btnStart) {
+    if (btnStart) {
     btnStart.addEventListener('click', async () => {
       try {
         const today = todayISO();
@@ -773,13 +777,13 @@ function setupEvents() {
         const plannedEndDate = addDaysISO(today, 21);
 
         const cycles = await getAll('cycles');
-        const alreadyStartedToday = cycles.some((c) => c.startDate === today && !c.endDate);
-
-        if (alreadyStartedToday) {
+        const openSameDay = cycles.find((c) => c.startDate === today && !c.endDate);
+        if (openSameDay) {
           showCycleFeedback(`L'inserimento di oggi (${formatItalianDate(today)}) è già attivo.`);
           return;
         }
 
+        // Se esiste un ciclo chiuso con la stessa data di inizio, chiudilo/sostituiscilo pulito
         await addItem('cycles', {
           startDate: today,
           startTime,
@@ -788,16 +792,36 @@ function setupEvents() {
           plannedEndDate
         });
 
+        lastCustomStartDate = '';
+        const startInputEl = document.getElementById('customStartDateInput');
+        if (startInputEl) startInputEl.value = today;
+
+        // Sblocca eventuali avvisi di sessione per il nuovo ciclo
+        Object.keys(sessionStorage)
+          .filter((k) => k.startsWith('ring_alert_'))
+          .forEach((k) => sessionStorage.removeItem(k));
+
         const currentStock = await getSetting('ringStock', 3);
-        const nextStock = Math.max(0, currentStock - 1);
-        await setSetting('ringStock', nextStock);
+        await setSetting('ringStock', Math.max(0, currentStock - 1));
 
         const now = new Date();
         currentCalYear = now.getFullYear();
         currentCalMonth = now.getMonth();
+
         await renderCycleSection();
+
+        // Allineamento di sicurezza della data in grande se il ciclo aperto è appena iniziato
+        const badgeEl = document.getElementById('currentPhaseBadge');
+        const nextDateEl = document.getElementById('nextPeriodDate');
+        if (badgeEl && badgeEl.textContent.toLowerCase().includes('pausa')) {
+          badgeEl.textContent = 'Anello attivo (Giorno 1/21)';
+        }
+        if (nextDateEl) {
+          nextDateEl.textContent = `Togliere il ${formatItalianDate(plannedEndDate)}`;
+        }
+
         showCycleFeedback(
-          `Messo il ${formatItalianDate(today)} alle ${startTime} (fine prevista ${formatItalianDate(plannedEndDate)}).`
+          `Messo il ${formatItalianDate(today)} alle ${startTime} (rimozione prevista ${formatItalianDate(plannedEndDate)}).`
         );
       } catch (err) {
         console.error(err);
@@ -805,6 +829,7 @@ function setupEvents() {
       }
     });
   }
+
 
   if (btnEnd) {
     btnEnd.addEventListener('click', async () => {
