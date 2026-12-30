@@ -6,6 +6,7 @@ let currentCalMonth = new Date().getMonth();
 let latestDayMarkers = {};
 let audioPlayer = null;
 let selectedMoodDraft = '😊 Tutto ok';
+let lastCustomStartDate = '';
 
 function applyMoodButtonsVisualState(activeMood) {
   document.querySelectorAll('.mood-btn').forEach((btn) => {
@@ -418,9 +419,11 @@ async function renderCycleSection() {
     return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
   })[0];
 
-  const customStartInput = document.getElementById('customStartDateInput');
+    const customStartInput = document.getElementById('customStartDateInput');
   if (customStartInput && document.activeElement !== customStartInput) {
-    customStartInput.value = latestCycle ? latestCycle.startDate : todayISO();
+    if (!lastCustomStartDate) {
+      customStartInput.value = latestCycle ? latestCycle.startDate : todayISO();
+    }
   }
 
   const firstTagEl = document.getElementById('firstPhaseTag');
@@ -698,30 +701,35 @@ function setupEvents() {
   const btnStart = document.getElementById('btnStartPeriod');
   const btnEnd = document.getElementById('btnEndPeriod');
 
-  document.getElementById('btnSetStartDate')?.addEventListener('click', async () => {
+    document.getElementById('btnSetStartDate')?.addEventListener('click', async () => {
     try {
-      const chosenDate = document.getElementById('customStartDateInput')?.value;
+      const startInputEl = document.getElementById('customStartDateInput');
+      const chosenDate = startInputEl ? startInputEl.value : '';
       if (!chosenDate) {
         showCycleFeedback('Seleziona prima la data di inizio dell’anello.');
         return;
       }
 
+      lastCustomStartDate = chosenDate;
       const startTime = document.getElementById('actionTimeInput')?.value || nowTimeHHMM();
       const plannedEndDate = addDaysISO(chosenDate, 21);
 
       const cycles = await getAll('cycles');
-      const openCycle = [...cycles]
-        .sort((a, b) => {
-          const cmp = b.startDate.localeCompare(a.startDate);
-          return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
-        })
-        .find((c) => !c.endDate);
+      const sortedCycles = [...cycles].sort((a, b) => {
+        const cmp = b.startDate.localeCompare(a.startDate);
+        return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
+      });
+      const targetCycle = sortedCycles.find((c) => !c.endDate) || sortedCycles[0];
 
-      if (openCycle) {
-        openCycle.startDate = chosenDate;
-        openCycle.startTime = startTime;
-        openCycle.plannedEndDate = plannedEndDate;
-        await updateItem('cycles', openCycle);
+      if (targetCycle) {
+        targetCycle.startDate = chosenDate;
+        targetCycle.startTime = startTime;
+        targetCycle.plannedEndDate = plannedEndDate;
+        if (targetCycle.endDate && targetCycle.endDate < chosenDate) {
+          targetCycle.endDate = null;
+          targetCycle.endTime = null;
+        }
+        await updateItem('cycles', targetCycle);
       } else {
         await addItem('cycles', {
           startDate: chosenDate,
@@ -732,6 +740,11 @@ function setupEvents() {
         });
       }
 
+      // Consente di riattivare eventuali avvisi per la nuova data
+      Object.keys(sessionStorage)
+        .filter((k) => k.startsWith('ring_alert_'))
+        .forEach((k) => sessionStorage.removeItem(k));
+
       const parsed = new Date(`${chosenDate}T12:00:00`);
       if (!Number.isNaN(parsed.getTime())) {
         currentCalYear = parsed.getFullYear();
@@ -739,14 +752,17 @@ function setupEvents() {
       }
 
       await renderCycleSection();
+      if (startInputEl) startInputEl.value = chosenDate;
+
       showCycleFeedback(
-        `Inizio anello impostato al ${formatItalianDate(chosenDate)} alle ${startTime} (rimozione prevista ${formatItalianDate(plannedEndDate)}).`
+        `Inizio anello aggiornato al ${formatItalianDate(chosenDate)} alle ${startTime} (rimozione prevista ${formatItalianDate(plannedEndDate)}).`
       );
     } catch (err) {
       console.error(err);
-      showCycleFeedback('Errore nell’impostazione della data di inizio.');
+      showCycleFeedback('Errore nell’aggiornamento della data di inizio.');
     }
   });
+
 
   if (btnStart) {
     btnStart.addEventListener('click', async () => {
