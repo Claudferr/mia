@@ -278,6 +278,16 @@ async function unlockWithFaceId() {
     throw new Error('Face ID non disponibile su questo browser o dispositivo.');
   }
 
+  const isSecureContext =
+    window.isSecureContext ||
+    window.location.protocol === 'https:' ||
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1';
+
+  if (!isSecureContext) {
+    throw new Error('Serve HTTPS o localhost per usare Face ID.');
+  }
+
   const savedCredId = await getSetting('faceIdCredentialId', null);
   const challenge = crypto.getRandomValues(new Uint8Array(32));
 
@@ -286,8 +296,7 @@ async function unlockWithFaceId() {
       publicKey: {
         challenge,
         rp: {
-          name: 'Nostro Spazio',
-          id: window.location.hostname
+          name: 'Nostro Spazio'
         },
         user: {
           id: new TextEncoder().encode('nostro-spazio-user'),
@@ -357,6 +366,7 @@ function setupLockScreen() {
       if (btnResetFaceId) btnResetFaceId.style.display = 'none';
       return;
     }
+    btnFaceId.style.display = 'inline-flex';
     const savedCredId = await getSetting('faceIdCredentialId', null);
     btnFaceId.textContent = savedCredId ? 'Entra con Face ID 🩶' : 'Attiva Face ID 🩶';
     if (btnResetFaceId) {
@@ -401,10 +411,15 @@ function setupLockScreen() {
           pinError.textContent = 'Face ID annullato: puoi sempre entrare con il PIN 🩶';
         }
       } catch (err) {
-        const isNotAllowed = err && (err.name === 'NotAllowedError' || err.name === 'AbortError');
-        pinError.textContent = isNotAllowed
-          ? 'Verifica Face ID annullata o non riuscita. Usa il PIN come fallback.'
-          : 'Face ID non disponibile qui (serve HTTPS su dominio valido). Puoi usare il PIN.';
+        console.error('FaceID error:', err);
+        const name = err && err.name ? err.name : '';
+        if (name === 'NotAllowedError' || name === 'AbortError') {
+          pinError.textContent = 'Verifica Face ID annullata o non riuscita. Usa il PIN come fallback.';
+        } else if (name === 'InvalidStateError') {
+          pinError.textContent = 'Credenziale già presente: premi Reimposta Face ID e riprova.';
+        } else {
+          pinError.textContent = `Face ID non riuscito (${name || 'errore'}). Usa il PIN come fallback.`;
+        }
       } finally {
         btnFaceId.disabled = false;
       }
