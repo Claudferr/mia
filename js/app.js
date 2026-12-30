@@ -418,6 +418,11 @@ async function renderCycleSection() {
     return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
   })[0];
 
+  const customStartInput = document.getElementById('customStartDateInput');
+  if (customStartInput && document.activeElement !== customStartInput) {
+    customStartInput.value = latestCycle ? latestCycle.startDate : todayISO();
+  }
+
   const firstTagEl = document.getElementById('firstPhaseTag');
   const secondTagEl = document.getElementById('secondPhaseTag');
 
@@ -637,13 +642,23 @@ async function renderUsSection() {
       const li = document.createElement('li');
       li.innerHTML = `
         <span style="${cp.used ? 'text-decoration:line-through; opacity:0.6;' : ''}">${cp.title}</span>
-        <div style="display:flex; gap:8px; align-items:center;">
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           <button type="button" class="btn btn-small use-coupon-btn">${cp.used ? 'Riusa' : 'Riscatta'}</button>
+          <button type="button" class="btn btn-secondary edit-coupon-btn">Modifica</button>
           <button type="button" class="delete-btn">Elimina</button>
         </div>
       `;
       li.querySelector('.use-coupon-btn').addEventListener('click', async () => {
         cp.used = !cp.used;
+        await updateItem('coupons', cp);
+        await renderUsSection();
+      });
+      li.querySelector('.edit-coupon-btn').addEventListener('click', async () => {
+        const updatedTitle = window.prompt('Modifica il coupon:', cp.title);
+        if (updatedTitle === null) return;
+        const cleanTitle = updatedTitle.trim();
+        if (!cleanTitle) return;
+        cp.title = cleanTitle;
         await updateItem('coupons', cp);
         await renderUsSection();
       });
@@ -682,6 +697,56 @@ function setupNavigation() {
 function setupEvents() {
   const btnStart = document.getElementById('btnStartPeriod');
   const btnEnd = document.getElementById('btnEndPeriod');
+
+  document.getElementById('btnSetStartDate')?.addEventListener('click', async () => {
+    try {
+      const chosenDate = document.getElementById('customStartDateInput')?.value;
+      if (!chosenDate) {
+        showCycleFeedback('Seleziona prima la data di inizio dell’anello.');
+        return;
+      }
+
+      const startTime = document.getElementById('actionTimeInput')?.value || nowTimeHHMM();
+      const plannedEndDate = addDaysISO(chosenDate, 21);
+
+      const cycles = await getAll('cycles');
+      const openCycle = [...cycles]
+        .sort((a, b) => {
+          const cmp = b.startDate.localeCompare(a.startDate);
+          return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
+        })
+        .find((c) => !c.endDate);
+
+      if (openCycle) {
+        openCycle.startDate = chosenDate;
+        openCycle.startTime = startTime;
+        openCycle.plannedEndDate = plannedEndDate;
+        await updateItem('cycles', openCycle);
+      } else {
+        await addItem('cycles', {
+          startDate: chosenDate,
+          startTime,
+          endDate: null,
+          endTime: null,
+          plannedEndDate
+        });
+      }
+
+      const parsed = new Date(`${chosenDate}T12:00:00`);
+      if (!Number.isNaN(parsed.getTime())) {
+        currentCalYear = parsed.getFullYear();
+        currentCalMonth = parsed.getMonth();
+      }
+
+      await renderCycleSection();
+      showCycleFeedback(
+        `Inizio anello impostato al ${formatItalianDate(chosenDate)} alle ${startTime} (rimozione prevista ${formatItalianDate(plannedEndDate)}).`
+      );
+    } catch (err) {
+      console.error(err);
+      showCycleFeedback('Errore nell’impostazione della data di inizio.');
+    }
+  });
 
   if (btnStart) {
     btnStart.addEventListener('click', async () => {
@@ -741,7 +806,7 @@ function setupEvents() {
           .find((c) => !c.endDate);
 
         if (!openCycle) {
-          showCycleFeedback('Non c’è un ciclo aperto da chiudere: premi prima "Messo oggi (Giorno 1)".');
+          showCycleFeedback('Non c’è un ciclo aperto da chiudere: premi prima "Messo oggi (Giorno 1)" o "Imposta inizio".');
           return;
         }
 
@@ -968,6 +1033,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const memDateInput = document.getElementById('memoryDate');
   if (memDateInput) memDateInput.value = todayISO();
+
+  const customStartInput = document.getElementById('customStartDateInput');
+  if (customStartInput) customStartInput.value = todayISO();
 
   const actionTimeInput = document.getElementById('actionTimeInput');
   if (actionTimeInput) actionTimeInput.value = nowTimeHHMM();
