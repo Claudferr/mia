@@ -180,7 +180,7 @@ async function triggerCycleAlertIfNeeded(cycles = [], prediction = null) {
 
   if (latestCycle) {
     if (!latestCycle.endDate) {
-      const removalDate = addDaysISO(latestCycle.startDate, 21);
+      const removalDate = latestCycle.plannedEndDate || addDaysISO(latestCycle.startDate, 21);
       if (today >= removalDate) {
         alertType = 'remove_ring';
         alertBody = `Oggi (${formatItalianDate(today)}) è il giorno per togliere l’anello (inizio: ${formatItalianDate(latestCycle.startDate)}).`;
@@ -340,7 +340,7 @@ async function renderStockAndSymptoms(cycles = [], prediction = null) {
 
   let cycleRangeInfo = '';
   if (latestCycle) {
-    const removalDate = latestCycle.endDate || addDaysISO(latestCycle.startDate, 21);
+    const removalDate = latestCycle.plannedEndDate || latestCycle.endDate || addDaysISO(latestCycle.startDate, 21);
     const pauseEndDate = addDaysISO(removalDate, 7);
     const startOra = latestCycle.startTime ? ` (${latestCycle.startTime})` : '';
     const endOra = latestCycle.endTime ? ` (${latestCycle.endTime})` : '';
@@ -414,7 +414,7 @@ async function renderCycleSection() {
   const prediction = calculateCyclePrediction(cycles);
   latestDayMarkers = prediction.dayMarkers || {};
 
-    const latestCycle = [...cycles].sort((a, b) => {
+  const latestCycle = [...cycles].sort((a, b) => {
     const cmp = b.startDate.localeCompare(a.startDate);
     if (cmp !== 0) return cmp;
     if (!a.endDate && b.endDate) return -1;
@@ -422,8 +422,7 @@ async function renderCycleSection() {
     return (b.id || 0) - (a.id || 0);
   })[0];
 
-
-    const customStartInput = document.getElementById('customStartDateInput');
+  const customStartInput = document.getElementById('customStartDateInput');
   if (customStartInput && document.activeElement !== customStartInput) {
     if (!lastCustomStartDate) {
       customStartInput.value = latestCycle ? latestCycle.startDate : todayISO();
@@ -432,16 +431,20 @@ async function renderCycleSection() {
 
   const firstTagEl = document.getElementById('firstPhaseTag');
   const secondTagEl = document.getElementById('secondPhaseTag');
+  const badgeEl = document.getElementById('currentPhaseBadge');
+  const nextDateEl = document.getElementById('nextPeriodDate');
 
   let firstTag = 'Rimozione (21 gg)';
   let secondTag = 'Pausa 7 gg';
+  let badgeText = prediction.currentBadge;
+  let nextActionText = prediction.nextActionLabel;
   let preText = prediction.preCycleText;
   let ovText = prediction.ovulationText;
   let fertileText = prediction.fertileText;
 
   if (latestCycle) {
     if (!latestCycle.endDate) {
-      const removalDate = addDaysISO(latestCycle.startDate, 21);
+      const removalDate = latestCycle.plannedEndDate || addDaysISO(latestCycle.startDate, 21);
       const pauseEnd = addDaysISO(removalDate, 7);
       firstTag = 'Rimozione';
       secondTag = 'Pausa 7 gg';
@@ -459,11 +462,27 @@ async function renderCycleSection() {
     }
   }
 
+  const savedOverrideEnd = await getSetting('customPlannedEndDate', null);
+  const newEndDate =
+    (latestCycle && latestCycle.customEndOverride && latestCycle.plannedEndDate) ||
+    (latestCycle && latestCycle.endDate && savedOverrideEnd) ||
+    null;
+
+  if (newEndDate) {
+    const newPauseEnd = addDaysISO(newEndDate, 7);
+    badgeText = 'Nuova fine impostata (21 gg)';
+    nextActionText = `Fine prevista: ${formatItalianDate(newEndDate)}`;
+    firstTag = 'Rimozione';
+    secondTag = 'Pausa 7 gg';
+    preText = `Togliere il ${formatItalianDate(newEndDate)}`;
+    ovText = `${formatItalianDate(newEndDate)} → ${formatItalianDate(newPauseEnd)}`;
+    fertileText = `Nuova fine da ${formatItalianDate(latestCycle.startDate)} al ${formatItalianDate(newEndDate)}`;
+  }
+
   if (firstTagEl) firstTagEl.textContent = firstTag;
   if (secondTagEl) secondTagEl.textContent = secondTag;
-
-  document.getElementById('currentPhaseBadge').textContent = prediction.currentBadge;
-  document.getElementById('nextPeriodDate').textContent = prediction.nextActionLabel;
+  if (badgeEl) badgeEl.textContent = badgeText;
+  if (nextDateEl) nextDateEl.textContent = nextActionText;
 
   const summaryEl = document.getElementById('cycleSummary');
   if (summaryEl) {
@@ -492,7 +511,7 @@ async function renderCycleSection() {
     const startOra = c.startTime ? ` (${c.startTime})` : '';
     const fineText = c.endDate
       ? ` → tolto ${formatItalianDate(c.endDate)}${c.endTime ? ` (${c.endTime})` : ''}`
-      : ` → fine prevista ${formatItalianDate(addDaysISO(c.startDate, 21))}`;
+      : ` → fine prevista ${formatItalianDate(c.plannedEndDate || addDaysISO(c.startDate, 21))}`;
 
     li.innerHTML = `
       <span><strong>${formatItalianDate(c.startDate)}</strong>${startOra}${fineText}</span>
@@ -705,7 +724,7 @@ function setupEvents() {
   const btnStart = document.getElementById('btnStartPeriod');
   const btnEnd = document.getElementById('btnEndPeriod');
 
-    document.getElementById('btnSetStartDate')?.addEventListener('click', async () => {
+  document.getElementById('btnSetStartDate')?.addEventListener('click', async () => {
     try {
       const startInputEl = document.getElementById('customStartDateInput');
       const chosenDate = startInputEl ? startInputEl.value : '';
@@ -723,16 +742,14 @@ function setupEvents() {
         const cmp = b.startDate.localeCompare(a.startDate);
         return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
       });
+
       const targetCycle = sortedCycles.find((c) => !c.endDate) || sortedCycles[0];
 
       if (targetCycle) {
         targetCycle.startDate = chosenDate;
         targetCycle.startTime = startTime;
         targetCycle.plannedEndDate = plannedEndDate;
-        if (targetCycle.endDate && targetCycle.endDate < chosenDate) {
-          targetCycle.endDate = null;
-          targetCycle.endTime = null;
-        }
+        targetCycle.customEndOverride = true;
         await updateItem('cycles', targetCycle);
       } else {
         await addItem('cycles', {
@@ -740,11 +757,13 @@ function setupEvents() {
           startTime,
           endDate: null,
           endTime: null,
-          plannedEndDate
+          plannedEndDate,
+          customEndOverride: true
         });
       }
 
-      // Consente di riattivare eventuali avvisi per la nuova data
+      await setSetting('customPlannedEndDate', plannedEndDate);
+
       Object.keys(sessionStorage)
         .filter((k) => k.startsWith('ring_alert_'))
         .forEach((k) => sessionStorage.removeItem(k));
@@ -759,7 +778,7 @@ function setupEvents() {
       if (startInputEl) startInputEl.value = chosenDate;
 
       showCycleFeedback(
-        `Inizio anello aggiornato al ${formatItalianDate(chosenDate)} alle ${startTime} (rimozione prevista ${formatItalianDate(plannedEndDate)}).`
+        `Nuova fine impostata al ${formatItalianDate(plannedEndDate)} (inizio ${formatItalianDate(chosenDate)}).`
       );
     } catch (err) {
       console.error(err);
@@ -767,8 +786,7 @@ function setupEvents() {
     }
   });
 
-
-    if (btnStart) {
+  if (btnStart) {
     btnStart.addEventListener('click', async () => {
       try {
         const today = todayISO();
@@ -783,7 +801,6 @@ function setupEvents() {
           return;
         }
 
-        // Se esiste un ciclo chiuso con la stessa data di inizio, chiudilo/sostituiscilo pulito
         await addItem('cycles', {
           startDate: today,
           startTime,
@@ -793,10 +810,10 @@ function setupEvents() {
         });
 
         lastCustomStartDate = '';
+        await setSetting('customPlannedEndDate', null);
         const startInputEl = document.getElementById('customStartDateInput');
         if (startInputEl) startInputEl.value = today;
 
-        // Sblocca eventuali avvisi di sessione per il nuovo ciclo
         Object.keys(sessionStorage)
           .filter((k) => k.startsWith('ring_alert_'))
           .forEach((k) => sessionStorage.removeItem(k));
@@ -810,7 +827,6 @@ function setupEvents() {
 
         await renderCycleSection();
 
-        // Allineamento di sicurezza della data in grande se il ciclo aperto è appena iniziato
         const badgeEl = document.getElementById('currentPhaseBadge');
         const nextDateEl = document.getElementById('nextPeriodDate');
         if (badgeEl && badgeEl.textContent.toLowerCase().includes('pausa')) {
@@ -829,7 +845,6 @@ function setupEvents() {
       }
     });
   }
-
 
   if (btnEnd) {
     btnEnd.addEventListener('click', async () => {
@@ -853,7 +868,12 @@ function setupEvents() {
 
         openCycle.endDate = today < openCycle.startDate ? openCycle.startDate : today;
         openCycle.endTime = endTime;
+        openCycle.customEndOverride = false;
         await updateItem('cycles', openCycle);
+
+        lastCustomStartDate = '';
+        await setSetting('customPlannedEndDate', null);
+
         await renderCycleSection();
         showCycleFeedback(`Tolto il ${formatItalianDate(openCycle.endDate)} alle ${endTime}: partono i 7 giorni di pausa.`);
       } catch (err) {
