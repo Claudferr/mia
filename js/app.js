@@ -243,14 +243,128 @@ function playMoodBoostAnimation(mood) {
   stage.classList.remove('hidden');
 }
 
+function bytesToBase64(bytes) {
+  let binary = '';
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) {
+    binary += String.fromCharCode(arr[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function isPlatformAuthenticatorAvailable() {
+  if (!window.PublicKeyCredential || !navigator.credentials) return false;
+  if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') {
+    return true;
+  }
+  try {
+    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch (_) {
+    return false;
+  }
+}
+
+async function unlockWithFaceId() {
+  if (!(await isPlatformAuthenticatorAvailable())) {
+    throw new Error('Face ID non disponibile su questo browser o dispositivo.');
+  }
+
+  const savedCredId = await getSetting('faceIdCredentialId', null);
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+
+  if (!savedCredId) {
+    const created = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: {
+          name: 'Nostro Spazio',
+          id: window.location.hostname
+        },
+        user: {
+          id: new TextEncoder().encode('nostro-spazio-user'),
+          name: 'noi@nostrospazio.local',
+          displayName: 'Nostro Spazio'
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 }
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+          residentKey: 'preferred'
+        },
+        timeout: 60000
+      }
+    });
+
+    if (!created) return false;
+    await setSetting('faceIdCredentialId', bytesToBase64(created.rawId));
+    return true;
+  }
+
+  const assertion = await navigator.credentials.get({
+    publicKey: {
+      challenge,
+      allowCredentials: [
+        {
+          type: 'public-key',
+          id: base64ToBytes(savedCredId),
+          transports: ['internal']
+        }
+      ],
+      userVerification: 'required',
+      timeout: 60000
+    }
+  });
+
+  return Boolean(assertion);
+}
+
+async function openAppAfterUnlock(lockScreen, appShell, pinError, pinInput) {
+  if (pinError) pinError.textContent = '';
+  if (pinInput) pinInput.value = '';
+  lockScreen.classList.add('hidden');
+  appShell.classList.remove('hidden');
+  await Promise.all([renderCycleSection(), renderMemoriesSection(), renderUsSection()]);
+}
+
 function setupLockScreen() {
   const lockScreen = document.getElementById('lockScreen');
   const appShell = document.getElementById('appShell');
   const pinForm = document.getElementById('pinForm');
   const pinInput = document.getElementById('pinInput');
   const pinError = document.getElementById('pinError');
+  const btnFaceId = document.getElementById('btnFaceIdUnlock');
+  const btnResetFaceId = document.getElementById('btnResetFaceId');
 
   if (!pinForm || !pinInput || !lockScreen || !appShell) return;
+
+  const syncFaceIdButtons = async () => {
+    if (!btnFaceId) return;
+    const available = await isPlatformAuthenticatorAvailable();
+    if (!available) {
+      btnFaceId.style.display = 'none';
+      if (btnResetFaceId) btnResetFaceId.style.display = 'none';
+      return;
+    }
+    const savedCredId = await getSetting('faceIdCredentialId', null);
+    btnFaceId.textContent = savedCredId ? 'Entra con Face ID 🩶' : 'Attiva Face ID 🩶';
+    if (btnResetFaceId) {
+      btnResetFaceId.style.display = savedCredId ? 'inline-flex' : 'none';
+    }
+  };
+
+  syncFaceIdButtons().catch(() => {});
 
   pinForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -264,11 +378,7 @@ function setupLockScreen() {
       }
 
       if (isMatch) {
-        pinError.textContent = '';
-        lockScreen.classList.add('hidden');
-        appShell.classList.remove('hidden');
-        pinInput.value = '';
-        await Promise.all([renderCycleSection(), renderMemoriesSection(), renderUsSection()]);
+        await openAppAfterUnlock(lockScreen, appShell, pinError, pinInput);
       } else {
         pinError.textContent = 'Mmm no, riprova con la nostra data di fidanzamento ❤️';
         pinInput.select();
@@ -277,6 +387,37 @@ function setupLockScreen() {
       pinError.textContent = 'Errore durante la verifica del PIN. Controlla che il sito sia su HTTPS o localhost.';
     }
   });
+
+  if (btnFaceId) {
+    btnFaceId.addEventListener('click', async () => {
+      pinError.textContent = '';
+      btnFaceId.disabled = true;
+      try {
+        const ok = await unlockWithFaceId();
+        if (ok) {
+          await syncFaceIdButtons();
+          await openAppAfterUnlock(lockScreen, appShell, pinError, pinInput);
+        } else {
+          pinError.textContent = 'Face ID annullato: puoi sempre entrare con il PIN 🩶';
+        }
+      } catch (err) {
+        const isNotAllowed = err && (err.name === 'NotAllowedError' || err.name === 'AbortError');
+        pinError.textContent = isNotAllowed
+          ? 'Verifica Face ID annullata o non riuscita. Usa il PIN come fallback.'
+          : 'Face ID non disponibile qui (serve HTTPS su dominio valido). Puoi usare il PIN.';
+      } finally {
+        btnFaceId.disabled = false;
+      }
+    });
+  }
+
+  if (btnResetFaceId) {
+    btnResetFaceId.addEventListener('click', async () => {
+      await setSetting('faceIdCredentialId', null);
+      pinError.textContent = 'Face ID reimpostato: al prossimo tap potrai registrarlo di nuovo.';
+      await syncFaceIdButtons();
+    });
+  }
 }
 
 function buildOverrideDayMarkers(startDate, plannedEndDate) {
