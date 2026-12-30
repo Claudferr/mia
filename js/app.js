@@ -468,15 +468,33 @@ async function renderCycleSection() {
     (latestCycle && latestCycle.endDate && savedOverrideEnd) ||
     null;
 
-  if (newEndDate) {
+   if (newEndDate) {
+    const startRef = latestCycle ? latestCycle.startDate : addDaysISO(newEndDate, -21);
+    const dayNumber = Math.max(1, daysBetween(startRef, todayISO()) + 1);
     const newPauseEnd = addDaysISO(newEndDate, 7);
-    badgeText = 'Nuova fine impostata (21 gg)';
-    nextActionText = `Fine prevista: ${formatItalianDate(newEndDate)}`;
+
+    if (dayNumber <= 21) {
+      badgeText = `Anello attivo (Giorno ${dayNumber}/21)`;
+    } else {
+      badgeText = `Anello da togliere (Giorno ${dayNumber}/21)`;
+    }
+
+    const daysLeft = daysBetween(todayISO(), newEndDate);
+    if (daysLeft > 1) {
+      nextActionText = `Tra ${daysLeft} giorni`;
+    } else if (daysLeft === 1) {
+      nextActionText = 'Domani';
+    } else if (daysLeft === 0) {
+      nextActionText = 'Oggi';
+    } else {
+      nextActionText = `Togliere il ${formatItalianDate(newEndDate)}`;
+    }
+
     firstTag = 'Rimozione';
     secondTag = 'Pausa 7 gg';
     preText = `Togliere il ${formatItalianDate(newEndDate)}`;
     ovText = `${formatItalianDate(newEndDate)} → ${formatItalianDate(newPauseEnd)}`;
-    fertileText = `Nuova fine da ${formatItalianDate(latestCycle.startDate)} al ${formatItalianDate(newEndDate)}`;
+    fertileText = `Nuova fine da ${formatItalianDate(startRef)} al ${formatItalianDate(newEndDate)}`;
   }
 
   if (firstTagEl) firstTagEl.textContent = firstTag;
