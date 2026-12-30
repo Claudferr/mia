@@ -279,6 +279,39 @@ function setupLockScreen() {
   });
 }
 
+function buildOverrideDayMarkers(startDate, plannedEndDate) {
+  const markers = {};
+  if (!startDate) return markers;
+
+  const endRemoval = plannedEndDate || addDaysISO(startDate, 21);
+  const pauseStart = addDaysISO(endRemoval, 1);
+  const pauseEnd = addDaysISO(endRemoval, 7);
+  const warningDay = addDaysISO(endRemoval, -2);
+
+  let cursor = startDate;
+  let guard = 0;
+  while (cursor < endRemoval && guard < 35) {
+    markers[cursor] = 'period';
+    cursor = addDaysISO(cursor, 1);
+    guard += 1;
+  }
+
+  if (warningDay >= startDate) {
+    markers[warningDay] = 'pre';
+  }
+  markers[endRemoval] = 'pre';
+
+  cursor = pauseStart;
+  guard = 0;
+  while (cursor <= pauseEnd && guard < 15) {
+    markers[cursor] = 'fertile';
+    cursor = addDaysISO(cursor, 1);
+    guard += 1;
+  }
+
+  return markers;
+}
+
 function renderCalendar(dayMarkers = {}) {
   const titleEl = document.getElementById('calendarMonthTitle');
   const gridEl = document.getElementById('calendarGrid');
@@ -468,7 +501,7 @@ async function renderCycleSection() {
     (latestCycle && latestCycle.endDate && savedOverrideEnd) ||
     null;
 
-   if (newEndDate) {
+  if (newEndDate) {
     const startRef = latestCycle ? latestCycle.startDate : addDaysISO(newEndDate, -21);
     const dayNumber = Math.max(1, daysBetween(startRef, todayISO()) + 1);
     const newPauseEnd = addDaysISO(newEndDate, 7);
@@ -495,6 +528,11 @@ async function renderCycleSection() {
     preText = `Togliere il ${formatItalianDate(newEndDate)}`;
     ovText = `${formatItalianDate(newEndDate)} → ${formatItalianDate(newPauseEnd)}`;
     fertileText = `Nuova fine da ${formatItalianDate(startRef)} al ${formatItalianDate(newEndDate)}`;
+
+    latestDayMarkers = {
+      ...(prediction.dayMarkers || {}),
+      ...buildOverrideDayMarkers(startRef, newEndDate)
+    };
   }
 
   if (firstTagEl) firstTagEl.textContent = firstTag;
@@ -795,8 +833,9 @@ function setupEvents() {
       await renderCycleSection();
       if (startInputEl) startInputEl.value = chosenDate;
 
+      const daysLeft = daysBetween(todayISO(), plannedEndDate);
       showCycleFeedback(
-        `Nuova fine impostata al ${formatItalianDate(plannedEndDate)} (inizio ${formatItalianDate(chosenDate)}).`
+        `Inizio aggiornato al ${formatItalianDate(chosenDate)} alle ${startTime}: tra ${daysLeft} giorni (${formatItalianDate(plannedEndDate)}).`
       );
     } catch (err) {
       console.error(err);
@@ -872,15 +911,14 @@ function setupEvents() {
         const endTime = oraInput || nowTimeHHMM();
 
         const cycles = await getAll('cycles');
-        const openCycle = [...cycles]
-          .sort((a, b) => {
-            const cmp = b.startDate.localeCompare(a.startDate);
-            return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
-          })
-          .find((c) => !c.endDate);
+        const sortedCycles = [...cycles].sort((a, b) => {
+          const cmp = b.startDate.localeCompare(a.startDate);
+          return cmp !== 0 ? cmp : (b.id || 0) - (a.id || 0);
+        });
+        const openCycle = sortedCycles.find((c) => !c.endDate) || sortedCycles[0];
 
         if (!openCycle) {
-          showCycleFeedback('Non c’è un ciclo aperto da chiudere: premi prima "Messo oggi (Giorno 1)" o "Imposta inizio".');
+          showCycleFeedback('Non c’è alcun ciclo in storico: premi prima "Messo oggi (Giorno 1)" o "Imposta inizio".');
           return;
         }
 
